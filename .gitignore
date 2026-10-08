@@ -1,0 +1,3 @@
+# Project-local Flutter SDK and package cache. Not committed: too large and
+# platform-specific. The pinned version is in flutter_app/README.md.
+/tools/
