@@ -18,8 +18,8 @@ prototype in `../app/`.
 ### What a machine needs
 
 - Windows, Git, and Chrome. Admin rights are not needed.
-- An internet connection for first-time setup. While it runs, the app also downloads
-  its rendering engine and default font from Google (`gstatic.com`).
+- An internet connection for first-time setup only. The app itself runs fully
+  offline: its rendering engine and fonts are bundled, and it calls no web APIs.
 - The SDK in `tools/flutter`, which is not committed. On a fresh clone, run this
   from the repo root (`TuneScrawl/`) in PowerShell:
 
@@ -35,12 +35,34 @@ From `flutter_app/` in PowerShell:
 
 ```powershell
 $env:PUB_CACHE = "..\tools\pub-cache"
-..\tools\flutter\bin\flutter.bat run -d chrome --web-port 8080
+..\tools\flutter\bin\flutter.bat run -d chrome --web-port 8080 --no-web-resources-cdn
 ```
 
 Chrome opens the app at **http://localhost:8080**. The first launch takes 20 to 40
-seconds to compile. In the terminal, press `r` to hot reload after editing
-`lib/main.dart`, and `q` to quit.
+seconds to compile. In the terminal, press `r` to hot reload after editing the code
+in `lib/`, and `q` to quit. `--no-web-resources-cdn` serves Flutter's rendering engine
+from the app's own files instead of Google's servers.
+
+### Check it
+
+From `flutter_app/` in PowerShell, with `$env:PUB_CACHE = "..\tools\pub-cache"`:
+
+```powershell
+# Unit, widget and golden-image tests, all offline
+..\tools\flutter\bin\flutter.bat test
+
+# Static analysis, then a release build with nothing loaded from a CDN
+..\tools\flutter\bin\flutter.bat analyze
+..\tools\flutter\bin\flutter.bat build web --release --no-web-resources-cdn
+
+# With the app running at localhost:8080 (see Start it), prove it boots and
+# records with every outside host blocked
+powershell -ExecutionPolicy Bypass -File tool\verify_offline.ps1 -FakeMic
+```
+
+`test/architecture/no_network_test.dart` fails the tests if networking code or a
+networking package is ever added. Real recordings can be added to `test/fixtures/`
+(see the README there).
 
 ## Other platforms (not set up yet)
 

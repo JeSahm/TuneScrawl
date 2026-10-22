@@ -16,9 +16,9 @@ Flutter version of the prototype in `app/`.
 
 ## System context
 
-The app runs in Chrome. While it runs, it downloads its rendering engine and default
-font from Google (`gstatic.com`). Setup needs an internet connection, since the
-Flutter SDK is cloned from GitHub.
+The app runs in Chrome and needs nothing outside the machine: its rendering engine
+and fonts are bundled, and it calls no web APIs. Setup needs an internet connection,
+since the Flutter SDK is cloned from GitHub.
 
 ## Technology stack
 
@@ -91,7 +91,7 @@ Then, from `flutter_app/`:
 
 ```powershell
 $env:PUB_CACHE = "..\tools\pub-cache"
-..\tools\flutter\bin\flutter.bat run -d chrome --web-port 8080
+..\tools\flutter\bin\flutter.bat run -d chrome --web-port 8080 --no-web-resources-cdn
 ```
 
 The first launch takes 20 to 40 seconds. Press `r` to hot reload and `q` to quit. You
@@ -100,7 +100,8 @@ don't need admin rights.
 ## Security and privacy
 
 Flutter and Dart usage analytics are turned off for the Windows user account. The app
-still contacts Google while it runs, to fetch its rendering engine and font.
+makes no requests outside the machine, and microphone audio is analysed in the
+browser and never sent anywhere.
 
 ## Testing
 

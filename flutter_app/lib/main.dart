@@ -1,16 +1,29 @@
 import 'package:flutter/material.dart';
 
+import 'audio/recorder.dart';
+import 'transcription/transcriber.dart';
+import 'ui/palette.dart';
+import 'ui/record_screen.dart';
+
 void main() {
-  runApp(const MainApp());
+  final transcriber = Transcriber();
+  runApp(TuneScrawlApp(recorder: Recorder.microphone(transcriber), transcriber: transcriber));
 }
 
-class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+class TuneScrawlApp extends StatelessWidget {
+  const TuneScrawlApp({super.key, required this.recorder, required this.transcriber});
+
+  final Recorder recorder;
+  final Transcriber transcriber;
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(body: Center(child: Text('Hello World!'))),
+    return MaterialApp(
+      title: 'TuneScrawl',
+      debugShowCheckedModeBanner: false,
+      theme: Palette.light.toTheme(Brightness.light),
+      darkTheme: Palette.dark.toTheme(Brightness.dark),
+      home: RecordScreen(recorder: recorder, transcriber: transcriber),
     );
   }
 }

@@ -1,5 +1,5 @@
 name: tunescrawl
-description: "A new Flutter project."
+description: "Hum or play a tune and see it as sheet music. Runs fully offline."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -7,9 +7,12 @@ environment:
   sdk: ^3.13.5
   flutter: ">=3.47.6" # developed on 3.47.6 stable, see README
 
+# Only Flutter itself and Dart's own browser bindings (for the microphone).
+# test/architecture/no_network_test.dart enforces this list.
 dependencies:
   flutter:
     sdk: flutter
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -18,3 +21,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Bundled so the app never fetches a font from the internet.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700

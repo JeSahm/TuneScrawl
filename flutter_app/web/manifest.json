@@ -1,11 +1,11 @@
 {
-    "name": "tunescrawl",
-    "short_name": "tunescrawl",
+    "name": "TuneScrawl",
+    "short_name": "TuneScrawl",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Hum or play a tune and see it as sheet music.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
