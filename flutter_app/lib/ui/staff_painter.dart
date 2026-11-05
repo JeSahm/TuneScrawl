@@ -8,10 +8,24 @@ import '../transcription/transcriber.dart';
 /// sharps and rests, is a drawn path, so no music font is needed.
 /// Layout ported from drawResult() in app/js/notation.js.
 class StaffPainter extends CustomPainter {
-  StaffPainter({required this.score, required this.ink, required this.inkSoft, required this.rule});
+  StaffPainter({
+    required this.score,
+    required this.ink,
+    required this.inkSoft,
+    required this.rule,
+    this.highlight,
+    this.accent,
+  });
 
   final Score? score;
   final Color ink, inkSoft, rule;
+
+  /// Index into [Score.events] of the note to colour with [accent]: the one
+  /// playing, or the one selected for editing. Its tied pieces follow it.
+  final int? highlight;
+  final Color? accent;
+
+  late Color _pen = ink;
 
   static const double gap = 12; // space between staff lines
   static const double top = 58; // top staff line
@@ -44,12 +58,12 @@ class StaffPainter extends CustomPainter {
   static double widthFor(Score? s) => s == null ? 0 : _barX(s, (s.totalUnits / 8).ceil()) + 28;
 
   Paint get _stroke => Paint()
-    ..color = ink
+    ..color = _pen
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
 
-  Paint get _fill => Paint()..color = ink;
+  Paint get _fill => Paint()..color = _pen;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -66,8 +80,11 @@ class StaffPainter extends CustomPainter {
 
     final ppu = pxPerUnit(s);
     final heads = <int, ({double x, double y, bool up})>{};
+    var lit = false;
     for (var i = 0; i < s.events.length; i++) {
       final e = s.events[i];
+      lit = i == highlight || (lit && i > 0 && s.events[i - 1].tie);
+      _pen = lit && accent != null ? accent! : ink;
       final cx = _slotX(s, e.at) + headOffset * ppu;
       if (e.isNote) {
         heads[i] = _drawNote(canvas, cx, e, s.clef, continued: i > 0 && s.events[i - 1].tie);
@@ -75,6 +92,7 @@ class StaffPainter extends CustomPainter {
         _drawRest(canvas, cx, e.units);
       }
     }
+    _pen = ink;
 
     for (var i = 0; i < s.events.length - 1; i++) {
       final a = heads[i], b = heads[i + 1];
@@ -243,5 +261,5 @@ class StaffPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(StaffPainter old) =>
-      old.score != score || old.ink != ink || old.rule != rule || old.inkSoft != inkSoft;
+      old.score != score || old.highlight != highlight || old.accent != accent || old.ink != ink || old.rule != rule || old.inkSoft != inkSoft;
 }

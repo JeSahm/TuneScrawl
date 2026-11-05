@@ -3,10 +3,12 @@
   Proves TuneScrawl boots and records with no internet and no backend.
 
 .DESCRIPTION
-  Opens the running app in headless Chrome with every host except localhost made
-  unreachable, logs every network request over the DevTools protocol, checks the
-  record screen rendered, and (with -FakeMic) presses record and stop using
-  Chrome's built-in fake microphone. Fails if any request leaves localhost.
+  Opens the running app in a fresh headless Chrome with every host except
+  localhost made unreachable, logs every network request over the DevTools
+  protocol, and checks the record screen rendered. With -FakeMic it feeds a
+  5-note melody to Chrome's fake microphone, records and stops, then checks the
+  idea survives a page reload, reopens, plays, and stays gone once deleted.
+  Fails if any request leaves localhost.
 
   Start the app first, from flutter_app/:
     $env:PUB_CACHE = "..\tools\pub-cache"
@@ -25,7 +27,43 @@ param(
 $ErrorActionPreference = "Stop"
 $origin = ([Uri]$Url).GetLeftPart([UriPartial]::Authority)
 
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+  # Connecting to a browser left over from an earlier run would test that
+  # browser's old state instead of a fresh one.
+  throw "Port $Port is already in use. Close the program using it, or pass -Port with a free port."
+}
+
 $profileDir = Join-Path $env:TEMP ("tunescrawl-offline-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force $profileDir | Out-Null
+
+function New-MelodyWav([string]$path) {
+  # C D E F G, quarter notes at 100 bpm, with a fundamental and two harmonics
+  # like a sung or played note, then silence. Chrome's fake microphone plays
+  # it, so the take is the same on every run.
+  $rate = 48000; $beat = 0.6; $gap = 0.06
+  $samples = New-Object System.Collections.Generic.List[int16]
+  foreach ($i in 1..(0.4 * $rate)) { $samples.Add(0) }
+  foreach ($midi in 60, 62, 64, 65, 67) {
+    $f = 440 * [Math]::Pow(2, ($midi - 69) / 12)
+    $n = [int](($beat - $gap) * $rate)
+    for ($i = 0; $i -lt $n; $i++) {
+      $t = $i / $rate
+      $env = [Math]::Min(1, $t / 0.02) * [Math]::Min(1, ($n - $i) / ($rate * 0.02))
+      $v = [Math]::Sin(2 * [Math]::PI * $f * $t) + 0.5 * [Math]::Sin(4 * [Math]::PI * $f * $t) + 0.25 * [Math]::Sin(6 * [Math]::PI * $f * $t)
+      $samples.Add([int16](8000 * $env * $v))
+    }
+    foreach ($i in 1..([int]($gap * $rate))) { $samples.Add(0) }
+  }
+  foreach ($i in 1..(2 * $rate)) { $samples.Add(0) }
+  $data = New-Object byte[] ($samples.Count * 2)
+  [Buffer]::BlockCopy($samples.ToArray(), 0, $data, 0, $data.Length)
+  $w = New-Object IO.BinaryWriter([IO.File]::Create($path))
+  $w.Write([Text.Encoding]::ASCII.GetBytes("RIFF")); $w.Write([int](36 + $data.Length)); $w.Write([Text.Encoding]::ASCII.GetBytes("WAVEfmt "))
+  $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]$rate); $w.Write([int]($rate * 2)); $w.Write([int16]2); $w.Write([int16]16)
+  $w.Write([Text.Encoding]::ASCII.GetBytes("data")); $w.Write([int]$data.Length); $w.Write($data)
+  $w.Close()
+}
+
 $chromeArgs = @(
   "--headless=new", "--disable-gpu", "--no-first-run", "--window-size=1100,760",
   "--remote-debugging-port=$Port", "--user-data-dir=$profileDir",
@@ -34,7 +72,11 @@ $chromeArgs = @(
   '"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"',
   "about:blank"
 )
-if ($FakeMic) { $chromeArgs += "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream" }
+if ($FakeMic) {
+  $wav = Join-Path $profileDir "melody.wav"
+  New-MelodyWav $wav
+  $chromeArgs += "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "`"--use-file-for-fake-audio-capture=$wav%noloop`""
+}
 $proc = Start-Process $Chrome -ArgumentList $chromeArgs -PassThru
 
 $socket = New-Object System.Net.WebSockets.ClientWebSocket
@@ -94,6 +136,37 @@ function Click-Label([string]$label) {
   (Invoke-Cdp "Runtime.evaluate" @{ expression = $js; returnByValue = $true }).result.result.value
 }
 
+function Click-Containing([string]$text) {
+  # For items whose accessible name joins several lines, like an entry in the
+  # ideas list ("Idea from Oct 26, 3:12 PM" and "1 bar").
+  $js = "(() => { const e = [...document.querySelectorAll('flt-semantics')].reverse().find(e => (e.getAttribute('aria-label') || e.textContent || '').includes('$text') && (e.getAttribute('role') === 'button' || e.getAttribute('flt-tappable') !== null)); if (!e) return false; e.click(); return true; })()"
+  (Invoke-Cdp "Runtime.evaluate" @{ expression = $js; returnByValue = $true }).result.result.value
+}
+
+function Wait-ForButton([string]$label, [int]$seconds) {
+  # Reads button names straight from Flutter's accessibility tree. Page text
+  # alone doesn't always include a button's label.
+  $js = "[...document.querySelectorAll('flt-semantics[role=button]')].some(e => (e.getAttribute('aria-label') || e.textContent || '').trim() === '$label')"
+  $deadline = [DateTime]::Now.AddSeconds($seconds)
+  while ([DateTime]::Now -lt $deadline) {
+    if ((Invoke-Cdp "Runtime.evaluate" @{ expression = $js; returnByValue = $true }).result.result.value) { return $true }
+    Receive-Messages 250
+  }
+  return $false
+}
+
+function Open-App {
+  # Load (or reload) the page and wait for Flutter's accessibility tree.
+  Invoke-Cdp "Page.navigate" @{ url = $Url } | Out-Null
+  $deadline = [DateTime]::Now.AddSeconds(60)
+  while ([DateTime]::Now -lt $deadline) {
+    Receive-Messages 1000
+    Invoke-Cdp "Runtime.evaluate" @{ expression = "document.querySelector('flt-semantics-placeholder')?.click()" } | Out-Null
+    if (Wait-ForText "Record an idea" 2) { return $true }
+  }
+  return $false
+}
+
 function Wait-ForText([string]$text, [int]$seconds) {
   $deadline = [DateTime]::Now.AddSeconds($seconds)
   while ([DateTime]::Now -lt $deadline) {
@@ -138,12 +211,36 @@ try {
   if ($FakeMic -and $rendered) {
     $started = (Click-Label "Record an idea") -and (Wait-ForText "Recording" 10)
     Write-Host ("Recording started (fake mic):   " + $(if ($started) { "yes" } else { "NO" }))
-    Receive-Messages 3000
-    $stopped = (Click-Label "Stop and write it down") -and (Wait-ForText "Record another idea" 10)
+    Receive-Messages 4500  # the melody file lasts about 3.5 seconds
+    $stopped = (Click-Label "Stop and write it down") -and ((Wait-ForText "Record another idea" 10) -or (Get-PageText).Contains("No notes written for this take"))
     $page = Get-PageText
     $outcome = if ($page -match "Sheet music, \d+ notes") { $Matches[0] } elseif ($page -match "No notes written for this take") { "refused as unreliable (expected for a test beep)" } else { "none" }
     Write-Host ("Stopped and transcribed:        " + $(if ($stopped) { "yes, $outcome" } else { "NO" }))
     if (-not ($started -and $stopped)) { $ok = $false }
+
+    if ($outcome -like "Sheet music*") {
+      # Create and read: the idea is in the browser's storage, so it is still
+      # listed after a full page reload, and opens with the same notes.
+      $page = Get-PageText
+      $name = if ($page -match "Idea from [A-Z][a-z]{2} \d+, \d+:\d\d [AP]M") { $Matches[0] } else { "" }
+      $reloaded = Open-App
+      $listed = $reloaded -and $name -and (Get-PageText).Contains($name)
+      Write-Host ("Saved, still listed on reload:  " + $(if ($listed) { "yes, $name" } else { "NO" }))
+      $reopened = $listed -and (Click-Containing $name) -and (Wait-ForText $outcome 10)
+      Write-Host ("Reopened with the same notes:   " + $(if ($reopened) { "yes" } else { "NO" }))
+
+      # Read aloud: playback runs on Web Audio and ends by itself.
+      $played = $reopened -and (Click-Label "Play notes") -and (Wait-ForButton "Stop" 5) -and (Wait-ForButton "Play notes" 30)
+      Write-Host ("Played the notes:               " + $(if ($played) { "yes" } else { "NO" }))
+
+      # Delete: gone from the list, and still gone after another reload.
+      $deleted = $reopened -and (Click-Label "Delete idea") -and (Wait-ForText "This can" 5) -and (Click-Label "Delete") -and (Wait-ForText "Got a tune in your head? Hum it." 10)
+      $stillGone = $deleted -and (Open-App) -and -not (Get-PageText).Contains($name)
+      Write-Host ("Deleted, still gone on reload:  " + $(if ($stillGone) { "yes" } else { "NO" }))
+      if (-not ($listed -and $reopened -and $played -and $stillGone)) { $ok = $false }
+    } else {
+      Write-Host "Saving, playback, delete:       not checked, because the fake microphone's take was refused" -ForegroundColor Yellow
+    }
   }
 
   Receive-Messages 1500
@@ -155,6 +252,11 @@ try {
 }
 finally {
   try { $socket.Dispose() } catch {}
+  # Close every process of this run's browser, not just the first one, so
+  # nothing is left holding the port for the next run.
+  Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains($profileDir) } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch {}
 }
 

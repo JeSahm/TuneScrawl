@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'segmenter.dart';
 import 'stats.dart';
 
@@ -96,20 +98,47 @@ class Quantizer {
     return bpm.round();
   }
 
-  Score quantize(List<SungNote> notes) {
-    final bpm = estimateBpm(notes);
-    final unit = 30 / bpm;
-    final t0 = notes.first.start;
+  /// How far a performer's tempo is followed on each gap that fits the grid.
+  static const double follow = 0.3;
 
-    final onsets = [for (final n in notes) ((n.start - t0) / unit).round()];
-    for (var i = 1; i < onsets.length; i++) {
-      if (onsets[i] <= onsets[i - 1]) onsets[i] = onsets[i - 1] + 1;
+  Score quantize(List<SungNote> notes) {
+    // The median gap gives the beat, but onsets are only known to the nearest
+    // analysis frame, so refine it by least squares over all the gaps.
+    final gaps = [for (var i = 0; i + 1 < notes.length; i++) notes[i + 1].start - notes[i].start];
+    var unit = 30 / estimateBpm(notes);
+    var gk = 0.0, kk = 0.0;
+    for (final g in gaps) {
+      final k = math.max(1, (g / unit).round());
+      gk += g * k;
+      kk += k * k;
     }
+    if (kk > 0) unit = gk / kk;
+
+    // Fit each gap on its own rather than every onset against one grid from
+    // the start: then a slightly wrong tempo, or a performer drifting, cannot
+    // add up over the phrase and shift later notes.
+    final onsets = [0];
+    final units = <double>[];
+    var local = unit;
+    gk = 0;
+    kk = 0;
+    for (final g in gaps) {
+      units.add(local);
+      final beats = g / local;
+      final k = math.max(1, beats.round());
+      onsets.add(onsets.last + k);
+      gk += g * k;
+      kk += k * k;
+      if ((beats - k).abs() < 0.25) local += follow * (g / k - local);
+    }
+    units.add(local);
+    final bpm = (kk > 0 ? 30 * kk / gk : 30 / unit).round().clamp(40, 200);
+    unit = 30 / bpm;
 
     final raw = <({EventKind kind, int? midi, int units})>[];
     for (var i = 0; i < notes.length; i++) {
       final n = notes[i];
-      var len = ((n.end - n.start) / unit).round();
+      var len = ((n.end - n.start) / units[i]).round();
       if (len < 1) len = 1;
       if (i + 1 < notes.length) {
         final room = onsets[i + 1] - onsets[i];

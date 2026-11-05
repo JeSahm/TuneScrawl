@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TuneScrawl</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Music&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    try {
+      const saved = localStorage.getItem('tunescrawl.theme');
+      if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+    } catch {}
+  </script>
+</head>
+<body>
+  <div class="app" id="app" data-mode="idle">
+    <header class="masthead">
+      <span class="wordmark">TuneScrawl</span>
+      <button id="theme-toggle" class="theme-toggle" type="button">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path id="theme-icon" d=""/></svg>
+        <span id="theme-label">Dark mode</span>
+      </button>
+    </header>
+
+    <main class="stage">
+      <div id="notices" class="notices"></div>
+
+      <section class="idea-head" aria-label="Current idea">
+        <h1 class="prompt" id="prompt">Got a tune in your head? Hum it.</h1>
+        <div class="idea-fields" id="idea-fields" hidden>
+          <label class="visually-hidden" for="title">Idea name</label>
+          <input id="title" class="title" type="text" autocomplete="off" spellcheck="false">
+          <p class="meta"><span id="meta"></span> <span id="save-status" class="save-status" role="status"></span></p>
+        </div>
+      </section>
+
+      <div class="sheet" id="sheet" tabindex="0" aria-label="Sheet music">
+        <p class="sheet-hint" id="sheet-hint">Your notes will be written here.</p>
+      </div>
+
+      <div class="deck">
+        <button id="record" class="record" type="button" aria-label="Record an idea">
+          <span class="record-glyph" aria-hidden="true"></span>
+        </button>
+        <button id="pause" class="pause" type="button" aria-label="Pause recording" hidden>
+          <span class="pause-glyph" aria-hidden="true"></span>
+        </button>
+        <div class="deck-text">
+          <p class="deck-primary" id="deck-primary">Record an idea</p>
+          <p class="deck-secondary" id="deck-secondary">Hum, sing, or play one note at a time. There's nothing to set up.</p>
+        </div>
+        <div class="playback" id="playback" hidden>
+          <button class="btn" id="play-notes" type="button">Play notes</button>
+          <button class="btn" id="play-audio" type="button">Play recording</button>
+          <button class="btn btn-quiet" id="delete" type="button">Delete idea</button>
+        </div>
+      </div>
+    </main>
+
+    <aside class="library" aria-labelledby="library-heading">
+      <h2 id="library-heading">Your ideas</h2>
+      <ul class="idea-list" id="idea-list"></ul>
+      <p class="library-empty" id="library-empty">Every idea you record is saved here automatically.</p>
+    </aside>
+  </div>
+
+  <script src="js/pitch.js"></script>
+  <script src="js/transcribe.js"></script>
+  <script src="js/notation.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

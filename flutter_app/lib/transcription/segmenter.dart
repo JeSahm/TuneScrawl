@@ -24,12 +24,16 @@ class Segmenter {
   static const double swellRatio = 0.7;
   static const double onsetRatio = 1.6;
   static const double minAttackSpacing = 0.1;
+  static const double attackLookback = 0.1;
 
-  /// Quietest of the [n] frames before index [i].
-  static double _quietest(List<PitchFrame> frames, int i, int n) {
+  /// Quietest frame in the [attackLookback] seconds before index [i], after
+  /// index [from]. Measured in time, not frames: the live microphone's timer
+  /// stalls, and a fixed count of frames would then reach back past the
+  /// note's own start into the breath before it.
+  static double _quietest(List<PitchFrame> frames, int i, int from) {
     var q = double.infinity;
-    for (var k = i - n; k < i; k++) {
-      if (k >= 0 && frames[k].rms < q) q = frames[k].rms;
+    for (var k = i - 1; k > from && frames[k].t >= frames[i].t - attackLookback; k--) {
+      if (frames[k].rms < q) q = frames[k].rms;
     }
     return q;
   }
@@ -70,12 +74,12 @@ class Segmenter {
         // fade-in never splits it.
         final attack = m != null &&
             t - c.start >= minAttackSpacing &&
-            a >= onsetRatio * _quietest(frames, i, 3);
+            a >= onsetRatio * _quietest(frames, i, c.startIndex);
         if (a < dipRatio * c.peak) {
           c.dip = true;
         } else if ((c.dip || attack) && m != null && a > swellRatio * c.peak) {
           close(t);
-          cur = _Current(t, [m], a, reattack: true);
+          cur = _Current(t, i, [m], a, reattack: true);
           gap = 0;
           continue;
         }
@@ -90,18 +94,18 @@ class Segmenter {
       gap = 0;
       final now = cur;
       if (now == null) {
-        cur = _Current(t, [m], a);
+        cur = _Current(t, i, [m], a);
         continue;
       }
       final recent = now.ms.length > 8 ? now.ms.sublist(now.ms.length - 8) : now.ms;
       final ref = median(recent);
       if ((m - ref).abs() > changeSemitones) {
-        pending.add(_Pending(t, m));
+        pending.add(_Pending(t, i, m));
         if (pending.length >= changeFrames) {
-          final start = pending.first.t;
+          final first = pending.first;
           final ms = pending.map((p) => p.m).toList();
-          close(start);
-          cur = _Current(start, ms, a);
+          close(first.t);
+          cur = _Current(first.t, first.i, ms, a);
         }
       } else {
         for (final p in pending) {
@@ -128,8 +132,11 @@ class Segmenter {
 }
 
 class _Current {
-  _Current(this.start, this.ms, this.peak, {this.reattack = false});
+  _Current(this.start, this.startIndex, this.ms, this.peak, {this.reattack = false});
   final double start;
+
+  /// Index of the note's first frame.
+  final int startIndex;
   final List<double> ms;
   double peak;
   bool dip = false;
@@ -137,7 +144,8 @@ class _Current {
 }
 
 class _Pending {
-  _Pending(this.t, this.m);
+  _Pending(this.t, this.i, this.m);
   final double t;
+  final int i;
   final double m;
 }
