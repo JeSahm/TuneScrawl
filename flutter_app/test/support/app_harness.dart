@@ -18,6 +18,7 @@ final DateTime fixedNow = DateTime(2026, 10, 26, 15, 12);
 /// Loads the bundled font, so text renders as it does in the app.
 Future<void> loadFonts() async {
   final roboto = FontLoader('Roboto')
+    ..addFont(rootBundle.load('assets/fonts/Roboto-Light.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Roboto-Regular.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Roboto-Medium.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Roboto-Bold.ttf'));
@@ -70,6 +71,10 @@ class AppHarness {
   Future<void> pump({Size size = const Size(1100, 760)}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
+    // Reduced motion, as a person can ask for: the drifting bubbles and the
+    // pulsing record ring then stand still, so pumpAndSettle can settle.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(TuneScrawlApp(
       key: UniqueKey(),
@@ -86,11 +91,23 @@ class AppHarness {
 
   /// Presses record, lets the take arrive, and presses stop.
   Future<void> recordAndStop({Key start = const Key('record-button')}) async {
+    await startRecording(start: start);
+    await tester.ensureVisible(find.byKey(const Key('record-button')));
+    await tester.tap(find.byKey(const Key('record-button')));
+    await tester.pumpAndSettle();
+    // Back to the top of the window, where the new notes are.
+    await tester.ensureVisible(find.text('TuneScrawl'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Presses record (scrolling to it first) and lets the take arrive,
+  /// without pressing stop.
+  Future<void> startRecording({Key start = const Key('record-button')}) async {
+    await tester.ensureVisible(find.byKey(start));
+    await tester.pump();
     await tester.tap(find.byKey(start));
     await tester.pump();
     await tester.pump();
-    await tester.tap(find.byKey(const Key('record-button')));
-    await tester.pumpAndSettle();
   }
 
   Future<void> tap(Key key) async {
@@ -110,5 +127,13 @@ class FakeSaver implements FileSaver {
   void save(String name, String content, {required String mimeType}) {
     if (fail) throw StateError('downloads blocked');
     saved.add((name: name, content: content, mimeType: mimeType));
+  }
+
+  final List<({String name, Uint8List bytes, String mimeType})> savedBytes = [];
+
+  @override
+  void saveBytes(String name, Uint8List bytes, {required String mimeType}) {
+    if (fail) throw StateError('downloads blocked');
+    savedBytes.add((name: name, bytes: bytes, mimeType: mimeType));
   }
 }

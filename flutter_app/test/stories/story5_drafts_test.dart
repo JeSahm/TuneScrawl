@@ -97,9 +97,7 @@ void main() {
       final first = AppHarness(tester, takes: [frames, frames]);
       await first.pump();
       await first.recordAndStop();
-      await tester.tap(find.byKey(const Key('add-more')));
-      await tester.pump();
-      await tester.pump();
+      await first.startRecording(start: const Key('add-more'));
       await hideApp(tester);
       await reopen(tester, first);
       final saved = (await first.store.load()).single;

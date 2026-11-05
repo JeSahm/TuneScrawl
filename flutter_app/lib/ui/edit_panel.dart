@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../library/tune_edits.dart';
 import '../transcription/transcriber.dart';
+import 'aero.dart';
 import 'palette.dart';
 import 'staff_painter.dart';
 
@@ -49,7 +50,7 @@ class EditPanel extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: BoxDecoration(color: c.sheet, border: Border.all(color: c.hair), borderRadius: BorderRadius.circular(4)),
+      decoration: GlassPanel.decoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

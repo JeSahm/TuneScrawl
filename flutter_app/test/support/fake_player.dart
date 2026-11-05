@@ -29,6 +29,10 @@ class FakePlayer implements NotePlayer {
   @override
   Future<void> stop() async {
     stops++;
-    await finish();
+    // Not awaited: the app has already cancelled its subscription, and a
+    // cancelled stream's close completes outside the test's fake clock.
+    final out = _out;
+    _out = null;
+    unawaited(out?.close());
   }
 }

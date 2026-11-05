@@ -73,6 +73,30 @@ class TuneEdits {
 
   static int barCount(Score s) => (s.totalUnits / bar).ceil();
 
+  static const int minBpm = 40, maxBpm = 200;
+
+  /// Plays and exports the tune faster or slower. The notes and their
+  /// written lengths stay as they are.
+  static Tune setTempo(Tune t, int bpm) {
+    final b = bpm.clamp(minBpm, maxBpm);
+    final s = t.score;
+    return t.copyWith(
+      score: Score(bpm: b, unitSeconds: 30 / b, clef: s.clef, events: s.events, noteCount: s.noteCount),
+    );
+  }
+
+  /// Just bars [first] to [first] + [count] - 1 (counting from 0), moved to
+  /// the start. A note tied on past the last of them ends there.
+  static Score bars(Score s, int first, int count) {
+    final from = first * bar, to = from + count * bar;
+    final events = [
+      for (final e in s.events)
+        if (e.at >= from && e.at < to) e.copyWith(at: e.at - from),
+    ];
+    if (events.isNotEmpty && events.last.tie) events.add(events.removeLast().copyWith(tie: false));
+    return _rebuild(s, events);
+  }
+
   /// Index into [Score.events] where heard note [noteIndex] begins.
   static int? _eventOfNote(Score s, int noteIndex) {
     var n = -1;

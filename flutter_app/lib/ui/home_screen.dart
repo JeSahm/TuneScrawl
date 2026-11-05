@@ -7,6 +7,7 @@ import '../audio/playback_plan.dart';
 import '../audio/recorder.dart';
 import '../library/draft_store.dart';
 import '../library/file_saver.dart';
+import '../library/midi_file.dart';
 import '../library/music_xml.dart';
 import '../library/plan.dart';
 import '../library/practice.dart';
@@ -15,9 +16,11 @@ import '../library/tune_edits.dart';
 import '../library/tune_store.dart';
 import '../transcription/pitch_frame.dart';
 import '../transcription/transcriber.dart';
+import 'aero.dart';
 import 'edit_panel.dart';
 import 'glossary.dart';
 import 'palette.dart';
+import 'pdf_score.dart';
 import 'staff_painter.dart';
 import 'steps_panel.dart';
 
@@ -155,6 +158,21 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Glossary entry for the staff symbol last tapped (Story 7).
   String? _explained;
 
+  /// The frame heard most recently, for the "now hearing" readout and the
+  /// level meter. A notifier, so 30 frames a second redraw only those.
+  final _heard = ValueNotifier<PitchFrame?>(null);
+
+  /// What the take so far would be written as, refreshed every second
+  /// while recording, so notes appear as they are sung.
+  Score? _liveScore;
+
+  /// The finished take's loudness, for the level meter, and which idea it
+  /// belongs to.
+  List<double> _levels = const [];
+  String? _levelsFor;
+
+  bool _micProblem = false;
+
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
   late final AppLifecycleListener _lifecycle;
@@ -285,16 +303,24 @@ class _HomeScreenState extends State<HomeScreen> {
       _elapsed = 0;
       _draftStarted = widget.now();
       _draftFailing = false;
+      _liveScore = null;
       _show(_Notice.none, '');
     });
+    _heard.value = null;
     // Saved straight away, so even a take cut off in its first second is
     // known about on the next launch.
     _saveDraft();
     _sub = widget.recorder.start().listen(
       (f) {
         _frames.add(f);
+        _heard.value = f;
         if (f.t.floor() != _elapsed.floor()) {
-          setState(() => _elapsed = f.t);
+          final live = widget.transcriber.fromFrames(_frames);
+          setState(() {
+            _elapsed = f.t;
+            _micProblem = false;
+            if (live is Transcribed) _liveScore = live.score;
+          });
           _saveDraft();
         }
         _elapsed = f.t;
@@ -303,6 +329,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _sub?.cancel();
         setState(() {
           _recording = false;
+          _micProblem = true;
           _show(_Notice.micError, micMessages[e is MicException ? e.problem : MicProblem.unavailable]!);
         });
       },
@@ -317,9 +344,13 @@ class _HomeScreenState extends State<HomeScreen> {
     await widget.recorder.stop();
     final result = widget.transcriber.fromFrames(List.of(_frames));
     final appendTo = _appending ? _current : null;
+    _heard.value = null;
     setState(() {
       _recording = false;
       _appending = false;
+      _liveScore = null;
+      _levels = LevelMeter.fromRms([for (final f in _frames) f.rms]);
+      _levelsFor = null;
     });
     switch (result) {
       case Transcribed(:final score):
@@ -338,6 +369,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // Until the idea itself is saved, the draft is the only copy.
         if (saved) widget.drafts.clear();
         _name.text = _current!.name;
+        setState(() => _levelsFor = _current!.id);
       case Unreliable(:final reason):
         widget.drafts.clear();
         setState(() => _show(_Notice.unreliable, unreliableMessages[reason]!));
@@ -401,16 +433,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ---- Sharing ------------------------------------------------------------
 
-  /// Saves the tune as a standard MusicXML file for anyone's notation app.
-  void _export() {
+  /// Saves the tune as a file: MusicXML for notation apps, MIDI for music
+  /// apps and keyboards, or PDF to print.
+  void _export(_ExportKind kind) {
     final t = _current;
     if (t == null) return;
     try {
-      widget.saver.save(MusicXml.fileName(t), MusicXml.of(t), mimeType: 'application/vnd.recordare.musicxml+xml');
+      switch (kind) {
+        case _ExportKind.musicXml:
+          widget.saver.save(MusicXml.fileName(t), MusicXml.of(t), mimeType: 'application/vnd.recordare.musicxml+xml');
+        case _ExportKind.midi:
+          widget.saver.saveBytes(MidiFile.fileName(t), MidiFile.of(t), mimeType: 'audio/midi');
+        case _ExportKind.pdf:
+          widget.saver.saveBytes(PdfScore.fileName(t), PdfScore.of(t), mimeType: 'application/pdf');
+      }
       if (_notice == _Notice.exportFailed) setState(() => _show(_Notice.none, ''));
     } catch (_) {
       setState(() => _show(_Notice.exportFailed, exportFailedMessage));
     }
+  }
+
+  /// Faster or slower by [delta] beats a minute, for playback and export.
+  Future<void> _setTempo(int delta) async {
+    final t = _current;
+    if (t == null) return;
+    await _stopPlayback();
+    await _commit(TuneEdits.setTempo(t, t.score.bpm + delta));
   }
 
   // ---- Learning in steps --------------------------------------------------
@@ -494,6 +542,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _heard.dispose();
     _sub?.cancel();
     _playing?.cancel();
     _name.dispose();
@@ -501,169 +550,371 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+
   // ---- Layout -------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
-    final c = Palette.of(context);
-    final text = Theme.of(context).textTheme;
-
     return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final wide = box.maxWidth >= 820;
-            final library = _Library(tunes: _tunes, current: _current, onOpen: _open, now: widget.now());
-            final main = _main(context);
-            final header = Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-              child: Text('TuneScrawl', style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: c.ink)),
-            );
-            if (wide) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  header,
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(width: 260, child: SingleChildScrollView(child: library)),
-                        VerticalDivider(width: 1, color: c.hair),
-                        Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(24, 24, 24, 40), children: main)),
-                      ],
+      body: AeroBackdrop(
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final roomy = box.maxWidth >= 720;
+              return SingleChildScrollView(
+                padding: roomy ? const EdgeInsets.fromLTRB(44, 36, 44, 64) : const EdgeInsets.fromLTRB(12, 16, 12, 40),
+                child: AeroWindow(
+                  title: 'TuneScrawl',
+                  status: _statusBar(context),
+                  child: Padding(
+                    padding: roomy ? const EdgeInsets.fromLTRB(36, 32, 36, 36) : const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                    child: LayoutBuilder(
+                      builder: (context, inner) {
+                        final main = Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: _main(context),
+                        );
+                        final ideas = _Library(tunes: _tunes, current: _current, onOpen: _open);
+                        if (inner.maxWidth >= 1000) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: main),
+                              const SizedBox(width: 40),
+                              SizedBox(width: 320, child: ideas),
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [main, const SizedBox(height: 32), ideas],
+                        );
+                      },
                     ),
                   ),
-                ],
+                ),
               );
-            }
-            return ListView(
-              padding: const EdgeInsets.only(bottom: 40),
-              children: [
-                header,
-                Padding(padding: const EdgeInsets.fromLTRB(16, 20, 16, 24), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: main)),
-                Divider(height: 1, color: c.hair),
-                library,
-              ],
-            );
-          },
+            },
+          ),
         ),
       ),
     );
   }
 
+  Widget _statusBar(BuildContext context) {
+    final c = Palette.of(context);
+    final (led, mic) = _micProblem
+        ? (c.record, 'Microphone problem')
+        : _recording
+            ? (c.record, 'Listening')
+            : (const Color(0xFF3FB52F), 'Microphone ready');
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 16,
+      runSpacing: 4,
+      children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [Led(color: led, size: 10), const SizedBox(width: 8), Text(mic)]),
+        // The plan sits apart from the ideas, so nothing about paying is
+        // mixed in with the free core (Story 8).
+        Text(
+          'Free plan: ${Plan.usedThisMonth(_tunes, widget.now())} of ${Plan.freeIdeasPerMonth} new ideas this month. '
+          'Opening, playing, editing and exporting are always free.',
+          key: const Key('plan-usage'),
+        ),
+      ],
+    );
+  }
+
   List<Widget> _main(BuildContext context) {
     final c = Palette.of(context);
-    final text = Theme.of(context).textTheme;
     final t = _current;
     final s = t?.score;
     final showTune = t != null && (!_recording || _appending);
+    final shown = showTune ? _shownScore : (_recording ? _liveScore : null);
+
+    final status = _recording
+        ? 'Listening'
+        : showTune
+            ? '${s!.noteCount} notes · ${_clock(s.totalUnits * s.unitSeconds)}'
+            : 'Ready when you are';
+
+    final card = Container(
+      decoration: scoreCardDecoration(),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(_pad, 22, _pad, 0),
+            child: () {
+              final name = showTune
+                  ? TextField(
+                      key: const Key('tune-name'),
+                      controller: _name,
+                      focusNode: _nameFocus,
+                      onSubmitted: _rename,
+                      style: aeroHeading(context, size: _narrow ? 24 : 30),
+                      decoration: const InputDecoration(border: InputBorder.none, isDense: true, hintText: 'Name this idea'),
+                    )
+                  : Text('New idea', style: aeroHeading(context, size: _narrow ? 24 : 30));
+              final chip = StatusChip(text: status, live: _recording);
+              // On a phone the status goes under the name, leaving the name
+              // the whole width.
+              return _narrow
+                  ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, const SizedBox(height: 8), chip])
+                  : Row(children: [Expanded(child: name), const SizedBox(width: 16), chip]);
+            }(),
+          ),
+          if (showTune && (t.interrupted || !_recording))
+            Padding(
+              padding: EdgeInsets.fromLTRB(_pad, 8, _pad, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (t.interrupted)
+                    Text('Interrupted: recovered from a recording that didn’t reach stop.',
+                        key: const Key('interrupted-label'), style: TextStyle(fontSize: 14, color: c.record)),
+                  if (!_recording) _SurenessLine(score: s!),
+                ],
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(_pad, 16, _pad, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Sheet(
+                  score: shown,
+                  listening: _recording,
+                  highlight: _playingEvent ??
+                      (_editing && _selected != null && s != null ? EditPanel.notesOf(s)[_selected!].event : null),
+                  newest: _recording && !showTune && shown != null ? _lastNote(shown) : null,
+                  playhead: _playingEvent != null,
+                  firstBar: _stepping && t != null ? Practice.barsOf(t.score, Practice.current(t)).$1 : 1,
+                  onExplain: (key) => setState(() => _explained = key),
+                ),
+                if (!showTune || _recording)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 88, top: 2, bottom: 6),
+                    child: Text(
+                      _recording ? 'Writing notes as you go. One note at a time works best.' : 'Your notes will be written here.',
+                      style: TextStyle(fontSize: 14, color: c.muted),
+                    ),
+                  ),
+                if (_explained != null) ...[
+                  const SizedBox(height: 8),
+                  _Explanation(entry: _explained!, onClose: () => setState(() => _explained = null)),
+                ],
+              ],
+            ),
+          ),
+          if (showTune && !_recording) ...[_scoreFoot(context, t), _actions(t)],
+        ],
+      ),
+    );
 
     return [
-      if (!showTune)
-        Text(
-          'Got a tune in your head? Hum it.',
-          style: text.headlineMedium?.copyWith(fontWeight: FontWeight.w500, color: c.ink, letterSpacing: -0.5),
-        )
-      else ...[
-        TextField(
-          key: const Key('tune-name'),
-          controller: _name,
-          focusNode: _nameFocus,
-          onSubmitted: _rename,
-          style: text.headlineMedium?.copyWith(fontWeight: FontWeight.w500, color: c.ink, letterSpacing: -0.5),
-          decoration: const InputDecoration(border: InputBorder.none, isDense: true, labelText: null, hintText: 'Name this idea'),
+      card,
+      if (showTune && !_recording && _stepping) ...[
+        const SizedBox(height: 24),
+        StepsPanel(
+          tune: t,
+          playing: _playing != null,
+          resumed: _resumed,
+          onPlay: _togglePlayback,
+          onDone: () => _practice((t) => Practice.markDone(t, Practice.current(t))),
+          onGoTo: (i) => _practice((t) => Practice.goTo(t, i)),
+          onRestart: () => _practice(Practice.restart),
         ),
-        const SizedBox(height: 4),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('${s!.noteCount} notes · ${TuneEdits.barCount(s)} ', style: text.bodyMedium?.copyWith(color: c.inkSoft)),
-            Term(TuneEdits.barCount(s) == 1 ? 'bar' : 'bars',
-                entry: 'bar', key: const Key('term-bar'), style: text.bodyMedium?.copyWith(color: c.inkSoft)),
-            Text(' · about ${s.bpm} ', style: text.bodyMedium?.copyWith(color: c.inkSoft)),
-            Term('beats a minute', key: const Key('term-bpm'), style: text.bodyMedium?.copyWith(color: c.inkSoft)),
-          ],
+      ],
+      if (showTune && !_recording && _editing) ...[
+        const SizedBox(height: 24),
+        EditPanel(
+          score: s!,
+          selected: _selected,
+          onSelect: (i) => setState(() => _selected = i),
+          onShift: _shift,
+          onDeleteBar: _deleteBar,
         ),
-        if (t.interrupted)
-          Text('Interrupted: recovered from a recording that didn’t reach stop.',
-              key: const Key('interrupted-label'), style: text.bodyMedium?.copyWith(color: c.record)),
-        if (!_recording) ...[
-          const SizedBox(height: 6),
-          _SurenessLine(score: s),
-        ],
       ],
-      const SizedBox(height: 20),
-      _Sheet(
-        score: showTune ? _shownScore : null,
-        listening: _recording,
-        highlight: _playingEvent ?? (_editing && _selected != null && s != null ? EditPanel.notesOf(s)[_selected!].event : null),
-        firstBar: _stepping && t != null ? Practice.barsOf(t.score, Practice.current(t)).$1 : 1,
-        onExplain: (key) => setState(() => _explained = key),
-      ),
-      if (_explained != null) ...[
-        const SizedBox(height: 12),
-        _Explanation(entry: _explained!, onClose: () => setState(() => _explained = null)),
-      ],
-      const SizedBox(height: 20),
       if (_notice != _Notice.none) ...[
-        _NoticeBox(
-          title: switch (_notice) {
-            _Notice.unreliable => 'No notes written for this take',
-            _Notice.micError => 'Microphone problem',
-            _Notice.notSaved => 'Not saved',
-            _Notice.unreadableLibrary => 'Saved ideas couldn’t be read',
-            _Notice.draftFailing => 'Draft not saving',
-            _Notice.recovered => 'Recovered an interrupted recording',
-            _Notice.lostDraft => 'Idea not saved',
-            _Notice.emptyDraft => 'Nothing to recover',
-            _Notice.limit => 'Free plan limit reached',
-            _Notice.exportFailed => 'Not exported',
-            _Notice.none => '',
-          },
-          message: _message,
-        ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
+        _NoticeBox(title: _noticeTitle, message: _message),
       ],
-      Row(
+      const SizedBox(height: 24),
+      _recorderPanel(context, showTune: showTune),
+    ];
+  }
+
+  /// Phone width: tighter margins and stacked headers, as in the design.
+  bool get _narrow => MediaQuery.sizeOf(context).width < 720;
+  double get _pad => _narrow ? 16 : 32;
+
+  String get _noticeTitle => switch (_notice) {
+        _Notice.unreliable => 'No notes written for this take',
+        _Notice.micError => 'Microphone problem',
+        _Notice.notSaved => 'Not saved',
+        _Notice.unreadableLibrary => 'Saved ideas couldn’t be read',
+        _Notice.draftFailing => 'Draft not saving',
+        _Notice.recovered => 'Recovered an interrupted recording',
+        _Notice.lostDraft => 'Idea not saved',
+        _Notice.emptyDraft => 'Nothing to recover',
+        _Notice.limit => 'Free plan limit reached',
+        _Notice.exportFailed => 'Not exported',
+        _Notice.none => '',
+      };
+
+  /// Index of the last note event in [s], the one just heard.
+  static int? _lastNote(Score s) {
+    for (var i = s.events.length - 1; i >= 0; i--) {
+      if (s.events[i].isNote) return i;
+    }
+    return null;
+  }
+
+  /// Play, tempo, key, length and export: the strip under the sheet music.
+  Widget _scoreFoot(BuildContext context, Tune t) {
+    final c = Palette.of(context);
+    final s = t.score;
+    final key = KeyFinder.of(s);
+    final bars = TuneEdits.barCount(s);
+    final big = TextStyle(fontSize: 38, fontWeight: FontWeight.w300, height: 1, color: c.ink);
+    final unit = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1, color: c.muted);
+
+    Widget field(String label, Widget value) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [FieldLabel(label), const SizedBox(height: 6), value],
+        );
+    Widget round(Key k, IconData icon, String tip, VoidCallback? onTap) => SizedBox(
+          width: 44,
+          height: 44,
+          child: Tooltip(
+            message: tip,
+            child: OutlinedButton(
+              key: k,
+              onPressed: onTap,
+              style: const ButtonStyle(
+                padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                shape: WidgetStatePropertyAll(CircleBorder()),
+              ),
+              child: Icon(icon, size: 18, semanticLabel: tip),
+            ),
+          ),
+        );
+    Widget amount(Widget number, Widget word) => Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [number, const SizedBox(width: 6), word],
+        );
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFF2F9FD), Color(0xFFD8EAF5)],
+        ),
+        border: Border(top: BorderSide(color: c.hair)),
+      ),
+      padding: EdgeInsets.fromLTRB(_pad, 20, _pad, 16),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 36,
+        runSpacing: 20,
         children: [
-          _RecordButton(recording: _recording, onPressed: _recording ? _stop : _start),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          SizedBox(
+            height: 54,
+            child: FilledButton.icon(
+              key: const Key('play'),
+              onPressed: _togglePlayback,
+              style: const ButtonStyle(
+                padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 30)),
+                textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Roboto', fontSize: 16, fontWeight: FontWeight.w700)),
+              ),
+              icon: Icon(_playing != null ? Icons.stop_rounded : Icons.play_arrow_rounded, size: 24),
+              label: Text(_playing != null ? 'Stop' : 'Play'),
+            ),
+          ),
+          field(
+            'Tempo',
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  _recording
-                      ? '${_appending ? 'Adding' : 'Recording'} ${_clock(_elapsed)}'
-                      : t == null
-                          ? 'Record an idea'
-                          : 'Record another idea',
-                  style: text.titleLarge?.copyWith(color: c.ink, fontWeight: FontWeight.w500),
+                round(const Key('slower'), Icons.remove, 'Slower', s.bpm > TuneEdits.minBpm ? () => _setTempo(-4) : null),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 92),
+                  child: Center(
+                    widthFactor: 1,
+                    child: amount(
+                      Text('${s.bpm}', key: const Key('bpm'), style: big),
+                      Term('BPM', entry: 'beats a minute', key: const Key('term-bpm'), style: unit),
+                    ),
+                  ),
                 ),
-                Text(
-                  _recording
-                      ? '${_draftFailing ? '' : 'Saved as you go. '}Press stop when you’re done to see the notes.'
-                      : 'Hum, sing, or play one note at a time. There’s nothing to set up.',
-                  style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                const SizedBox(width: 8),
+                round(const Key('faster'), Icons.add, 'Faster', s.bpm < TuneEdits.maxBpm ? () => _setTempo(4) : null),
+              ],
+            ),
+          ),
+          if (key != null)
+            field(
+              'Key',
+              SizedBox(
+                height: 44,
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  widthFactor: 1,
+                  child: amount(
+                    Text(key.tonicName, key: const Key('music-key'), style: big),
+                    Term(key.mode, entry: 'key', key: const Key('term-key'), style: big.copyWith(fontSize: 18)),
+                  ),
                 ),
+              ),
+            ),
+          field(
+            'Length',
+            SizedBox(
+              height: 44,
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                widthFactor: 1,
+                child: amount(
+                  Text('$bars', style: big),
+                  Term(bars == 1 ? 'bar' : 'bars', entry: 'bar', key: const Key('term-bar'), style: big.copyWith(fontSize: 18)),
+                ),
+              ),
+            ),
+          ),
+          field(
+            'Export',
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(key: const Key('export'), onPressed: () => _export(_ExportKind.musicXml), child: const Text('MusicXML')),
+                OutlinedButton(key: const Key('export-midi'), onPressed: () => _export(_ExportKind.midi), child: const Text('MIDI')),
+                OutlinedButton(key: const Key('export-pdf'), onPressed: () => _export(_ExportKind.pdf), child: const Text('PDF')),
               ],
             ),
           ),
         ],
       ),
-      if (showTune && !_recording) ...[
-        const SizedBox(height: 20),
-        Wrap(
+    );
+  }
+
+  /// Everything else you can do with the idea.
+  Widget _actions(Tune t) => Container(
+        padding: EdgeInsets.fromLTRB(_pad, 4, _pad, 20),
+        color: const Color(0xFFD8EAF5),
+        child: Wrap(
           spacing: 8,
           runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (!_stepping)
-              OutlinedButton(
-                key: const Key('play'),
-                onPressed: _togglePlayback,
-                child: Text(_playing != null ? 'Stop' : 'Play notes'),
-              ),
             OutlinedButton(
               key: const Key('steps'),
               onPressed: _toggleSteps,
@@ -692,124 +943,200 @@ class _HomeScreenState extends State<HomeScreen> {
               },
               child: Text(_editing ? 'Done editing' : 'Edit notes'),
             ),
-            OutlinedButton(key: const Key('export'), onPressed: _export, child: const Text('Export sheet music')),
             TextButton(key: const Key('delete-tune'), onPressed: _deleteTune, child: const Text('Delete idea')),
           ],
         ),
-        if (_stepping) ...[
-          const SizedBox(height: 16),
-          StepsPanel(
-            tune: t,
-            playing: _playing != null,
-            resumed: _resumed,
-            onPlay: _togglePlayback,
-            onDone: () => _practice((t) => Practice.markDone(t, Practice.current(t))),
-            onGoTo: (i) => _practice((t) => Practice.goTo(t, i)),
-            onRestart: () => _practice(Practice.restart),
-          ),
-        ],
-        if (_editing) ...[
-          const SizedBox(height: 16),
-          EditPanel(
-            score: s!,
-            selected: _selected,
-            onSelect: (i) => setState(() => _selected = i),
-            onShift: _shift,
-            onDeleteBar: _deleteBar,
-          ),
-        ],
+      );
+
+  Widget _recorderPanel(BuildContext context, {required bool showTune}) {
+    final c = Palette.of(context);
+    final title = _recording
+        ? '${_appending ? 'Adding' : 'Recording'} ${_clock(_elapsed)}'
+        : showTune
+            ? 'Record another idea'
+            : 'Record an idea';
+    final sub = _recording
+        ? '${_draftFailing ? '' : 'Saved as you go. '}Press stop when you’re done to see the notes.'
+        : 'Hum, sing, or play one note at a time. There’s nothing to set up.';
+    final orb = RecordOrb(
+      recording: _recording,
+      onPressed: _recording ? _stop : _start,
+      label: _recording ? 'Stop recording' : 'Start recording',
+    );
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: aeroHeading(context, size: 32)),
+        const SizedBox(height: 8),
+        Text(sub, style: TextStyle(fontSize: 15, height: 1.5, color: c.inkSoft)),
       ],
-    ];
+    );
+    final finished = !_recording && _levels.isNotEmpty && _levelsFor != null && _levelsFor == _current?.id;
+    final readout = ValueListenableBuilder<PitchFrame?>(
+      valueListenable: _heard,
+      builder: (context, f, _) => Readout(midi: f?.midi, recording: _recording, finished: finished),
+    );
+    final meter = ValueListenableBuilder<PitchFrame?>(
+      valueListenable: _heard,
+      builder: (context, f, _) => LevelMeter(
+        levels: _recording
+            ? LevelMeter.fromRms([
+                for (final x in _frames.length > LevelMeter.bars ? _frames.sublist(_frames.length - LevelMeter.bars) : _frames)
+                  x.rms,
+              ])
+            : (finished ? _levels : const []),
+        live: _recording,
+      ),
+    );
+
+    return GlassPanel(
+      padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth >= 760) {
+            return Row(
+              children: [
+                orb,
+                const SizedBox(width: 28),
+                SizedBox(width: 250, child: copy),
+                const SizedBox(width: 28),
+                readout,
+                const SizedBox(width: 28),
+                Expanded(child: meter),
+              ],
+            );
+          }
+          return Wrap(
+            spacing: 28,
+            runSpacing: 20,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              orb,
+              ConstrainedBox(constraints: const BoxConstraints(maxWidth: 300), child: copy),
+              readout,
+              SizedBox(width: box.maxWidth, child: meter),
+            ],
+          );
+        },
+      ),
+    );
   }
 }
 
+enum _ExportKind { musicXml, midi, pdf }
+
 class _Library extends StatelessWidget {
-  const _Library({required this.tunes, required this.current, required this.onOpen, required this.now});
+  const _Library({required this.tunes, required this.current, required this.onOpen});
 
   final List<Tune> tunes;
   final Tune? current;
   final ValueChanged<Tune> onOpen;
-  final DateTime now;
 
-  @override
-  Widget build(BuildContext context) {
-    final c = Palette.of(context);
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 24, 12, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text('Your ideas', style: text.titleSmall?.copyWith(color: c.ink, fontWeight: FontWeight.w600)),
-          ),
-          const SizedBox(height: 8),
-          if (tunes.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('Every idea you record is saved here automatically.',
-                  style: text.bodySmall?.copyWith(color: c.inkSoft)),
-            ),
-          for (final t in tunes)
-            Material(
-              color: current?.id == t.id ? c.sheet : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
-              child: InkWell(
-                key: Key('tune-${t.id}'),
-                borderRadius: BorderRadius.circular(6),
-                onTap: () => onOpen(t),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(t.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.bodyMedium?.copyWith(color: c.ink, fontWeight: FontWeight.w600)),
-                      Text(_bars(t), style: text.bodySmall?.copyWith(color: c.inkSoft)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          // The plan sits apart from the ideas, so nothing about paying is
-          // mixed in with the free core (Story 8).
-          const SizedBox(height: 16),
-          Divider(height: 1, color: c.hair),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text(
-              'Free plan: ${Plan.usedThisMonth(tunes, now)} of ${Plan.freeIdeasPerMonth} new ideas this month. '
-              'Opening, playing, editing and exporting are always free.',
-              key: const Key('plan-usage'),
-              style: text.bodySmall?.copyWith(color: c.inkSoft),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  static String _bars(Tune t) {
-    final n = TuneEdits.barCount(t.score);
-    final steps = Practice.stepCount(t.score);
+  /// e.g. "0:08 · 14 notes · 4 bars", plus learning progress and
+  /// "Interrupted" when they apply.
+  static String meta(Tune t) {
+    final s = t.score;
+    final bars = TuneEdits.barCount(s);
+    final steps = Practice.stepCount(s);
     return [
-      n == 1 ? '1 bar' : '$n bars',
+      _clock(s.totalUnits * s.unitSeconds),
+      s.noteCount == 1 ? '1 note' : '${s.noteCount} notes',
+      bars == 1 ? '1 bar' : '$bars bars',
       if (t.stepsDone.isNotEmpty) '${t.stepsDone.length} of $steps steps learned',
       if (t.interrupted) 'Interrupted',
     ].join(' · ');
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Palette.of(context);
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Your ideas', style: aeroHeading(context, size: 32)),
+          const SizedBox(height: 6),
+          Text('Every idea you record is saved here automatically.',
+              style: TextStyle(fontSize: 14, height: 1.5, color: c.inkSoft)),
+          const SizedBox(height: 20),
+          for (final t in tunes) ...[
+            _IdeaCard(tune: t, selected: current?.id == t.id, onTap: () => onOpen(t)),
+            const SizedBox(height: 10),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _IdeaCard extends StatelessWidget {
+  const _IdeaCard({required this.tune, required this.selected, required this.onTap});
+
+  final Tune tune;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Palette.of(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: Key('tune-${tune.id}'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Ink(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: selected ? const Color(0xFF4AA6D6) : const Color(0xFFA9C8D9)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: selected
+                  ? const [Color(0xFFE4F6FF), Color(0xFFBDE5F9), Color(0xFFA4D9F4), Color(0xFFC3EBFB)]
+                  : const [Color(0xFFFFFFFF), Color(0xFFF6FBFE), Color(0xFFF1F8FC), Color(0xFFEEF7FC)],
+              stops: const [0, 0.48, 0.52, 1],
+            ),
+            boxShadow: const [BoxShadow(color: Color(0x33145078), blurRadius: 3, offset: Offset(0, 1))],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MiniStaff(pitches: tune.score.pitches, selected: selected),
+              const SizedBox(height: 12),
+              Text(tune.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, height: 1.2, color: c.ink)),
+              const SizedBox(height: 2),
+              Text(_Library.meta(tune), style: TextStyle(fontSize: 13, color: c.muted)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Sheet extends StatelessWidget {
-  const _Sheet({required this.score, required this.listening, this.highlight, this.firstBar = 1, this.onExplain});
+  const _Sheet({
+    required this.score,
+    required this.listening,
+    this.highlight,
+    this.newest,
+    this.playhead = false,
+    this.firstBar = 1,
+    this.onExplain,
+  });
 
   final Score? score;
   final bool listening;
   final int? highlight;
+
+  /// The note just heard while recording.
+  final int? newest;
+  final bool playhead;
 
   /// Number of the first bar shown: later than 1 when showing one step.
   final int firstBar;
@@ -819,63 +1146,40 @@ class _Sheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Palette.of(context);
     final s = score;
     final label = s == null
         ? (listening ? 'Staff, listening' : 'Empty staff')
         : 'Sheet music, ${s.noteCount} notes in ${s.clef.name} clef';
-    return Container(
-      decoration: BoxDecoration(
-        color: c.sheet,
-        border: Border.all(color: c.hair),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final width = StaffPainter.widthFor(s).clamp(box.maxWidth, double.infinity);
-          return Stack(
-            children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Semantics(
-                  label: label,
-                  image: true,
-                  child: GestureDetector(
-                    key: const Key('staff'),
-                    onTapUp: (d) {
-                      final entry = StaffPainter.elementAt(s, d.localPosition);
-                      if (entry != null) onExplain?.call(entry);
-                    },
-                    child: CustomPaint(
-                      size: Size(width, StaffPainter.height),
-                      painter: StaffPainter(
-                        score: s,
-                        ink: c.ink,
-                        inkSoft: c.inkSoft,
-                        rule: c.rule,
-                        highlight: highlight,
-                        accent: c.action,
-                        firstBar: firstBar,
-                        doubtful: s == null ? const {} : Confidence.doubtfulBars(s).toSet(),
-                        doubtColor: c.doubt,
-                      ),
-                    ),
-                  ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = StaffPainter.widthFor(s).clamp(box.maxWidth, double.infinity);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Semantics(
+            label: label,
+            image: true,
+            child: GestureDetector(
+              key: const Key('staff'),
+              onTapUp: (d) {
+                final entry = StaffPainter.elementAt(s, d.localPosition);
+                if (entry != null) onExplain?.call(entry);
+              },
+              child: CustomPaint(
+                size: Size(width, StaffPainter.height),
+                painter: aeroStaff(
+                  context,
+                  score: s,
+                  highlight: highlight,
+                  newest: newest,
+                  playhead: playhead,
+                  firstBar: firstBar,
+                  doubtful: s == null || listening ? const {} : Confidence.doubtfulBars(s).toSet(),
                 ),
               ),
-              if (s == null)
-                Positioned(
-                  left: 92,
-                  bottom: 14,
-                  child: Text(
-                    listening ? 'Listening…' : 'Your notes will be written here.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.inkSoft),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -888,64 +1192,21 @@ class _NoticeBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Palette.of(context);
-    final text = Theme.of(context).textTheme;
     return Semantics(
       liveRegion: true,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-        decoration: BoxDecoration(
-          color: c.sheet,
-          border: Border(left: BorderSide(color: c.record, width: 3)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: text.titleSmall?.copyWith(color: c.ink, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(message, style: text.bodyMedium?.copyWith(color: c.ink)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RecordButton extends StatelessWidget {
-  const _RecordButton({required this.recording, required this.onPressed});
-
-  final bool recording;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Palette.of(context);
-    return Semantics(
-      container: true,
-      button: true,
-      label: recording ? 'Stop and write it down' : 'Record an idea',
-      onTap: onPressed,
-      excludeSemantics: true,
-      child: Material(
-        color: c.record,
-        shape: const CircleBorder(),
-        child: InkWell(
-          key: const Key('record-button'),
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: SizedBox(
-            width: 76,
-            height: 76,
-            child: Center(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                width: recording ? 24 : 26,
-                height: recording ? 24 : 26,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(recording ? 4 : 13),
-                ),
-              ),
-            ),
+        decoration: GlassPanel.decoration,
+        clipBehavior: Clip.antiAlias,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+          decoration: BoxDecoration(border: Border(left: BorderSide(color: c.record, width: 4))),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.ink)),
+              const SizedBox(height: 4),
+              Text(message, style: TextStyle(fontSize: 14, height: 1.45, color: c.ink)),
+            ],
           ),
         ),
       ),
@@ -970,11 +1231,11 @@ class _SurenessLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Palette.of(context);
-    final style = Theme.of(context).textTheme.bodyMedium;
+    const style = TextStyle(fontSize: 14);
     final doubt = Confidence.doubtfulBars(score);
     final sure = Confidence.sureness(score);
     final (icon, color, lead) = switch (sure) {
-      Sureness.sure => (Icons.check_circle_outline, c.inkSoft, 'TuneScrawl is sure of every bar.'),
+      Sureness.sure => (Icons.check_circle_outline, c.go, 'TuneScrawl is sure of every bar.'),
       Sureness.mostlySure => (Icons.help_outline, c.doubt, 'Mostly sure.'),
       Sureness.unsure => (Icons.help_outline, c.doubt, 'Not sure of much of this take.'),
     };
@@ -989,12 +1250,12 @@ class _SurenessLine extends StatelessWidget {
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(lead, style: style?.copyWith(color: sure == Sureness.sure ? c.inkSoft : c.ink)),
+                Text(lead, style: style.copyWith(color: sure == Sureness.sure ? c.inkSoft : c.ink)),
                 if (doubt.isNotEmpty) ...[
-                  Text(' ${barList(doubt)} ${doubt.length == 1 ? 'is' : 'are'} marked ', style: style?.copyWith(color: c.ink)),
-                  Term('check', key: const Key('term-check'), style: style?.copyWith(color: c.doubt, fontWeight: FontWeight.w700)),
+                  Text(' ${barList(doubt)} ${doubt.length == 1 ? 'is' : 'are'} marked ', style: style.copyWith(color: c.ink)),
+                  Term('check', key: const Key('term-check'), style: style.copyWith(color: c.doubt, fontWeight: FontWeight.w700)),
                   Text(': play ${doubt.length == 1 ? 'it' : 'them'} back to hear if the notes are right.',
-                      style: style?.copyWith(color: c.ink)),
+                      style: style.copyWith(color: c.ink)),
                 ],
               ],
             ),
@@ -1015,36 +1276,39 @@ class _Explanation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Palette.of(context);
-    final text = Theme.of(context).textTheme;
     final known = Glossary.entries.containsKey(entry);
     return Semantics(
       liveRegion: true,
       child: Container(
         key: const Key('explanation'),
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 12),
-        decoration: BoxDecoration(color: c.sheet, border: Border(left: BorderSide(color: c.action, width: 3))),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (known)
-                    Text(entry[0].toUpperCase() + entry.substring(1),
-                        style: text.titleSmall?.copyWith(color: c.ink, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 2),
-                  Text(Glossary.explain(entry), style: text.bodyMedium?.copyWith(color: c.ink)),
-                ],
+        decoration: GlassPanel.decoration,
+        clipBehavior: Clip.antiAlias,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 8, 12),
+          decoration: BoxDecoration(border: Border(left: BorderSide(color: c.action, width: 4))),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (known)
+                      Text(entry[0].toUpperCase() + entry.substring(1),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.ink)),
+                    const SizedBox(height: 2),
+                    Text(Glossary.explain(entry), style: TextStyle(fontSize: 14, height: 1.45, color: c.ink)),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              key: const Key('close-explanation'),
-              tooltip: 'Close',
-              icon: Icon(Icons.close, size: 18, color: c.inkSoft),
-              onPressed: onClose,
-            ),
-          ],
+              IconButton(
+                key: const Key('close-explanation'),
+                tooltip: 'Close',
+                icon: Icon(Icons.close, size: 18, color: c.inkSoft),
+                onPressed: onClose,
+              ),
+            ],
+          ),
         ),
       ),
     );

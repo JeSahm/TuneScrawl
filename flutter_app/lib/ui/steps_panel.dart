@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../library/practice.dart';
 import '../library/tune.dart';
+import 'aero.dart';
 import 'palette.dart';
 
 /// Story 4: the tune as short steps, one shown at a time with one thing to
@@ -45,7 +46,7 @@ class StepsPanel extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: BoxDecoration(color: c.sheet, border: Border.all(color: c.hair), borderRadius: BorderRadius.circular(4)),
+      decoration: GlassPanel.decoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

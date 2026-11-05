@@ -12,6 +12,8 @@ class Glossary {
     'beats a minute': 'How fast the music goes: how many times a minute you’d tap your foot to it. '
         'About 60 is slow and calm; about 120 is a brisk walk.',
     'step': 'A short part of the tune, two bars long, small enough to learn in one go.',
+    'key': 'The note the tune feels at home on, where it would sound finished. Major keys tend to '
+        'sound bright and settled; minor keys sound darker or sadder.',
     'check': 'TuneScrawl isn’t sure it heard this bar right. Play it back and listen. If a note '
         'sounds wrong, fix it with Edit notes.',
     // Symbols on the staff.

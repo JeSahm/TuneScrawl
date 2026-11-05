@@ -122,6 +122,35 @@ always free.
 | The upsell is kept apart from the core | At the limit, an idea still opens, plays, exports, is edited and grows; the plan line sits below the list of ideas; an interrupted take is still recovered |
 | *(Negative)* At the limit | Pressing record states the limit, when it resets and the price, says Plus is a demo, and records nothing |
 
+## Aero GUI
+
+| File | What it is | Live copy |
+|---|---|---|
+| [aero_gui_test.dart](aero_gui_test.dart) | What each part of the Aero design does | `flutter_app/test/ui/aero_gui_test.dart` |
+| [aero_exports_test.dart](aero_exports_test.dart) | The MIDI and PDF files, the key and the tempo | `flutter_app/test/library/exports_test.dart` |
+
+The app follows the Aero mock-up (`tunescrawl-ui.html`): a sky backdrop, a glass
+window, glossy buttons and a red record orb. The mock-up's sample data and timers
+are replaced with the real thing:
+
+| Part of the design | What drives it | Tests |
+|---|---|---|
+| Notes appearing while recording, newest in green | The take so far, transcribed every second | The notes sung so far are on the staff before stop, with the G being sung lit |
+| "Now hearing" readout and tuner | The latest pitch from the microphone | It names the note heard (G4) and how many cents off it is |
+| Level meter | The take's loudness, live, then the whole take once finished | It moves while recording |
+| Tempo stepper | Changes the tune's tempo, saved, for playback and export | 100 → 108 → 104; playback follows |
+| Key | Found from the notes (Krumhansl–Kessler), with "major" or "minor" explained on a tap | Twinkle is C major; a tune circling A is A minor |
+| Export: MusicXML, MIDI, PDF | Written in the app; no packages, nothing sent anywhere | MIDI is a valid single-track file of exactly the notes and tempo; the PDF's cross-references are valid, it runs onto numbered pages, and it holds standard notation only |
+| Playhead | The note playback is on | It lights at the sounding note |
+| Idea cards | A small staff of each idea's notes | The card's staff holds the tune's pitches |
+| Status bar | Microphone ready, listening, or a problem; the free plan's count | "Microphone ready", then "Listening" |
+
+Two things differ from the mock-up. The window has no minimise, maximise or close
+buttons, because a web page can't do any of those to itself. And the fonts are the
+bundled Roboto (Light, Regular, Medium, Bold) rather than Open Sans and Noto Music
+from Google Fonts, so the app still contacts no server; the clef is drawn as a
+shape, as before.
+
 ## CRUD: create, read, update and delete a tune
 
 [crud_test.dart](crud_test.dart) is a copy of

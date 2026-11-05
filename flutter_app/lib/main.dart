@@ -46,8 +46,7 @@ class TuneScrawlApp extends StatelessWidget {
     return MaterialApp(
       title: 'TuneScrawl',
       debugShowCheckedModeBanner: false,
-      theme: Palette.light.toTheme(Brightness.light),
-      darkTheme: Palette.dark.toTheme(Brightness.dark),
+      theme: Palette.light.toTheme(),
       home: HomeScreen(recorder: recorder, transcriber: transcriber, store: store, drafts: drafts, player: player, saver: saver, now: now),
     );
   }

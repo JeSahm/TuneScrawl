@@ -20,7 +20,7 @@ void main() {
 
   testWidgets('opens ready to record, with no setup and no instrument choice', (tester) async {
     await AppHarness(tester, takes: [sungFrames]).pump();
-    expect(find.text('Got a tune in your head? Hum it.'), findsOneWidget);
+    expect(find.text('New idea'), findsOneWidget);
     expect(find.text('Record an idea'), findsOneWidget);
     expect(find.text('Every idea you record is saved here automatically.'), findsOneWidget);
     expect(find.byType(DropdownButton), findsNothing);
@@ -43,8 +43,8 @@ void main() {
     await app.recordAndStop();
     expect(app.recorder.stops, 1);
     expect(find.bySemanticsLabel(RegExp(r'^Sheet music, 14 notes in treble clef$')), findsOneWidget);
-    expect(find.textContaining('14 notes'), findsOneWidget);
-    expect(find.textContaining('about 100'), findsOneWidget);
+    expect(find.textContaining('14 notes'), findsWidgets);
+    expect(tester.widget<Text>(find.byKey(const Key('bpm'))).data, '100');
     expect(find.text('Record another idea'), findsOneWidget);
     semantics.dispose();
   });
@@ -65,9 +65,9 @@ void main() {
     final semantics = tester.ensureSemantics();
     final app = AppHarness(tester, takes: [sungFrames]);
     await app.pump();
-    final button = find.bySemanticsLabel('Record an idea');
+    final button = find.bySemanticsLabel('Start recording');
     expect(tester.getSemantics(button).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    tester.semantics.tap(find.semantics.byLabel('Record an idea'));
+    tester.semantics.tap(find.semantics.byLabel('Start recording'));
     await tester.pump();
     expect(app.recorder.starts, 1);
     semantics.dispose();

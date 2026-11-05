@@ -52,13 +52,13 @@ void main() {
       final app = AppHarness(tester, takes: [sungFrames]);
       await app.pump();
       expect(find.bySemanticsLabel('Empty staff'), findsOneWidget);
-      expect(find.text('Got a tune in your head? Hum it.'), findsOneWidget);
+      expect(find.text('New idea'), findsOneWidget);
 
       await app.recordAndStop();
 
       expect(find.bySemanticsLabel('Sheet music, 14 notes in treble clef'), findsOneWidget);
-      expect(find.textContaining('14 notes'), findsOneWidget);
-      expect(find.textContaining('about 100'), findsOneWidget);
+      expect(find.textContaining('14 notes'), findsWidgets);
+      expect(tester.widget<Text>(find.byKey(const Key('bpm'))).data, '100');
       expect(find.bySemanticsLabel('Empty staff'), findsNothing);
       expect(find.text('Idea from Oct 26, 3:12 PM'), findsWidgets);
       semantics.dispose();
@@ -116,7 +116,7 @@ void main() {
       await restarted.pump();
 
       expect(find.text('Idea from Oct 26, 3:12 PM'), findsOneWidget);
-      expect(find.text('4 bars'), findsOneWidget);
+      expect(find.textContaining('4 bars'), findsOneWidget);
       expect((await restarted.store.load()).single.score.pitches, twinklePitches);
     });
   });
@@ -190,8 +190,8 @@ void main() {
       await restarted.tap(Key('tune-$id'));
 
       expect(find.bySemanticsLabel('Sheet music, 14 notes in treble clef'), findsOneWidget);
-      expect(find.textContaining('14 notes'), findsOneWidget);
-      expect(find.textContaining('about 100'), findsOneWidget);
+      expect(find.textContaining('14 notes'), findsWidgets);
+      expect(tester.widget<Text>(find.byKey(const Key('bpm'))).data, '100');
       semantics.dispose();
     });
 
@@ -224,7 +224,7 @@ void main() {
       app.player.sound(0);
       await app.player.finish();
       await tester.pumpAndSettle();
-      expect(find.text('Play notes'), findsOneWidget);
+      expect(find.text('Play'), findsOneWidget);
     });
   });
 
@@ -332,7 +332,7 @@ void main() {
       final after = (await app.store.load()).single.score;
       expect(TuneEdits.barCount(after), 3);
       expect(after.pitches, [...before.pitches.sublist(0, 4), ...before.pitches.sublist(7)]);
-      expect(find.text('3 bars'), findsOneWidget);
+      expect(find.textContaining('3 bars'), findsOneWidget);
     });
 
     /// Verb: D. Claim: a whole tune can be deleted, and stays deleted.
@@ -354,7 +354,7 @@ void main() {
       await first.tap(const Key('confirm-delete'));
 
       expect(find.text('Idea from Oct 26, 3:12 PM'), findsNothing);
-      expect(find.text('Got a tune in your head? Hum it.'), findsOneWidget);
+      expect(find.text('New idea'), findsOneWidget);
 
       final restarted = AppHarness(tester, store: first.store);
       await restarted.pump();

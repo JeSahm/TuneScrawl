@@ -158,7 +158,7 @@ void main() {
   group('negative: something with no explanation says so, not a broken tooltip', () {
     testWidgets('a term without an entry states there is no explanation', (tester) async {
       await tester.pumpWidget(MaterialApp(
-        theme: Palette.light.toTheme(Brightness.light),
+        theme: Palette.light.toTheme(),
         home: const Scaffold(body: Center(child: Term('fermata'))),
       ));
       await tester.tap(find.text('fermata'));

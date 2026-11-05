@@ -19,6 +19,13 @@ class StaffPainter extends CustomPainter {
     this.firstBar = 1,
     this.doubtful = const {},
     this.doubtColor,
+    this.newest,
+    this.playhead = false,
+    this.glossy = false,
+    this.plain = false,
+    this.finalBarline = true,
+    this.barInk,
+    this.ruleWidth = 1,
   });
 
   final Score? score;
@@ -36,7 +43,28 @@ class StaffPainter extends CustomPainter {
   final Set<int> doubtful;
   final Color? doubtColor;
 
+  /// The note just heard while recording, drawn lit like [highlight].
+  final int? newest;
+
+  /// Draw a glowing bar at [highlight], for playback.
+  final bool playhead;
+
+  /// Glass-bead note heads, as in the Aero design.
+  final bool glossy;
+
+  /// Standard notation only, for printing: no letter names or "check" marks.
+  final bool plain;
+
+  /// End with the heavy double line; false for a line that continues.
+  final bool finalBarline;
+  final Color? barInk;
+  final double ruleWidth;
+
+  static const _aquaBead = [Color(0xFFB8F0FF), Color(0xFF2A9FD8), Color(0xFF0B4F7C)];
+  static const _greenBead = [Color(0xFFE0FFB8), Color(0xFF5DBB2F), Color(0xFF2A6F12)];
+
   late Color _pen = ink;
+  bool _lit = false;
 
   static const double gap = 12; // space between staff lines
   static const double top = 58; // top staff line
@@ -67,7 +95,10 @@ class StaffPainter extends CustomPainter {
   static double _barX(Score s, int b) => left + b * 8 * pxPerUnit(s) + (b - 1) * barPad + barPad / 2;
 
   /// Width needed to draw [s]; the staff fills at least the available width.
-  static double widthFor(Score? s) => s == null ? 0 : _barX(s, (s.totalUnits / 8).ceil()) + 28;
+  static double widthFor(Score? s) => s == null ? 0 : widthForBars(s, (s.totalUnits / 8).ceil());
+
+  /// Width of [bars] bars of music at [s]'s spacing.
+  static double widthForBars(Score s, int bars) => _barX(s, bars) + 28;
 
   /// Horizontal centre of event [i]'s note head or rest.
   static double eventX(Score s, int i) => _slotX(s, s.events[i].at) + headOffset * pxPerUnit(s);
@@ -123,11 +154,34 @@ class StaffPainter extends CustomPainter {
 
   Paint get _fill => Paint()..color = _pen;
 
+  /// Text with its top-left at [at]: through a [StaffTextSink] when the
+  /// canvas is one (a PDF page),
+  /// otherwise laid out and painted as usual.
+  void _text(Canvas canvas, String text, Offset at, {required Color color, double size = 11, bool bold = false}) {
+    if (canvas is StaffTextSink) {
+      (canvas as StaffTextSink).drawText(text, at, size: size, bold: bold);
+      return;
+    }
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: size,
+          fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+          color: color,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, at);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final lines = Paint()
       ..color = rule
-      ..strokeWidth = 1;
+      ..strokeWidth = ruleWidth;
     for (var i = 0; i < 5; i++) {
       final y = top + i * gap;
       canvas.drawLine(Offset(12, y), Offset(size.width - 12, y), lines);
@@ -139,7 +193,7 @@ class StaffPainter extends CustomPainter {
     final bars = (s.totalUnits / 8).ceil();
     for (var b = 0; b < bars; b++) {
       final x0 = b == 0 ? left - 8 : _barX(s, b), x1 = _barX(s, b + 1);
-      final doubt = doubtful.contains(b) && doubtColor != null;
+      final doubt = !plain && doubtful.contains(b) && doubtColor != null;
       if (doubt) {
         canvas.drawRect(
           Rect.fromLTRB(x0, numberY - 4, x1, nameY + 4),
@@ -147,27 +201,38 @@ class StaffPainter extends CustomPainter {
         );
       }
       // Bar numbers show the tune's structure without reading notation (Story 7).
-      final tp = TextPainter(
-        text: TextSpan(
-          style: const TextStyle(fontFamily: 'Roboto', fontSize: 11, fontWeight: FontWeight.w500),
-          children: [
-            TextSpan(text: '${firstBar + b}', style: TextStyle(color: inkSoft)),
-            if (doubt) TextSpan(text: '  check', style: TextStyle(color: doubtColor, fontWeight: FontWeight.w700)),
-          ],
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(x0 + 6, numberY));
+      _text(canvas, '${firstBar + b}', Offset(x0 + 6, numberY), color: inkSoft);
+      if (doubt) {
+        final w = '${firstBar + b}'.length * 7.0;
+        _text(canvas, 'check', Offset(x0 + 12 + w, numberY), color: doubtColor!, bold: true);
+      }
     }
 
-    final ppu = pxPerUnit(s);
+    // While playing, a glowing bar stands at the note being heard.
+    if (playhead && highlight != null && highlight! < s.events.length) {
+      final x = eventX(s, highlight!) - 16;
+      final bar = RRect.fromRectAndRadius(Rect.fromLTWH(x, top - 16, 5, bottom - top + 32), const Radius.circular(3));
+      canvas.drawRRect(
+        bar,
+        Paint()
+          ..color = const Color(0xE650D23C)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+      );
+      canvas.drawRRect(
+        bar,
+        Paint()
+          ..shader = const LinearGradient(colors: [Color(0xFF9CF08A), Color(0xFF3FB52F)]).createShader(bar.outerRect),
+      );
+    }
+
     final heads = <int, ({double x, double y, bool up})>{};
     var lit = false;
     for (var i = 0; i < s.events.length; i++) {
       final e = s.events[i];
-      lit = i == highlight || (lit && i > 0 && s.events[i - 1].tie);
-      _pen = lit && accent != null ? accent! : ink;
-      final cx = _slotX(s, e.at) + headOffset * ppu;
+      lit = i == highlight || i == newest || (lit && i > 0 && s.events[i - 1].tie);
+      _lit = lit && accent != null;
+      _pen = _lit ? accent! : ink;
+      final cx = eventX(s, i);
       if (e.isNote) {
         heads[i] = _drawNote(canvas, cx, e, s.clef, continued: i > 0 && s.events[i - 1].tie);
       } else {
@@ -175,6 +240,7 @@ class StaffPainter extends CustomPainter {
       }
     }
     _pen = ink;
+    _lit = false;
 
     for (var i = 0; i < s.events.length - 1; i++) {
       final a = heads[i], b = heads[i + 1];
@@ -189,14 +255,20 @@ class StaffPainter extends CustomPainter {
       );
     }
 
-    final barPaint = _stroke..strokeWidth = 1.2;
+    _pen = barInk ?? ink;
+    final barPaint = _stroke..strokeWidth = glossy ? 1.6 : 1.2;
     for (var b = 1; b < bars; b++) {
       final x = _barX(s, b);
       canvas.drawLine(Offset(x, top), Offset(x, bottom), barPaint);
     }
     final end = _barX(s, bars);
-    canvas.drawLine(Offset(end - 6, top), Offset(end - 6, bottom), barPaint);
-    canvas.drawRect(Rect.fromLTWH(end - 3, top, 4, bottom - top), _fill);
+    if (finalBarline) {
+      canvas.drawLine(Offset(end - 6, top), Offset(end - 6, bottom), barPaint);
+      canvas.drawRect(Rect.fromLTWH(end - 3, top, 4, bottom - top), _fill);
+    } else {
+      canvas.drawLine(Offset(end - 3, top), Offset(end - 3, bottom), barPaint);
+    }
+    _pen = ink;
   }
 
   ({double x, double y, bool up}) _drawNote(Canvas canvas, double cx, ScoreEvent e, Clef clef,
@@ -224,7 +296,35 @@ class StaffPainter extends CustomPainter {
     canvas.translate(cx, y);
     canvas.rotate(-20 * math.pi / 180);
     final head = Rect.fromCenter(center: Offset.zero, width: 12.8, height: 9);
-    if (open) {
+    if (glossy) {
+      // Aero: a glass bead, aqua, or green while lit; open heads ringed.
+      canvas.drawOval(
+        head.shift(const Offset(0, 1)),
+        Paint()
+          ..color = const Color(0x55003250)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
+      );
+      if (open) {
+        canvas.drawOval(head, Paint()..color = const Color(0xFFFFFFFF));
+        canvas.drawOval(
+          head.deflate(1),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2
+            ..color = _lit ? const Color(0xFF3F9A1F) : const Color(0xFF1D82B8),
+        );
+      } else {
+        canvas.drawOval(
+          head,
+          Paint()
+            ..shader = RadialGradient(
+              center: const Alignment(-0.3, -0.4),
+              colors: _lit ? _greenBead : _aquaBead,
+              stops: const [0, 0.45, 1],
+            ).createShader(head),
+        );
+      }
+    } else if (open) {
       canvas.drawOval(head, _stroke..strokeWidth = 1.7);
     } else {
       canvas.drawOval(head, _fill);
@@ -252,7 +352,7 @@ class StaffPainter extends CustomPainter {
       canvas.drawCircle(Offset(cx + 11, onLine ? y - gap / 2 : y), 1.9, _fill);
     }
 
-    if (!continued) {
+    if (!continued && !plain) {
       final tp = TextPainter(
         text: TextSpan(
           text: noteName(midi),
@@ -350,5 +450,15 @@ class StaffPainter extends CustomPainter {
       old.inkSoft != inkSoft ||
       old.firstBar != firstBar ||
       !setEquals(old.doubtful, doubtful) ||
-      old.doubtColor != doubtColor;
+      old.doubtColor != doubtColor ||
+      old.newest != newest ||
+      old.playhead != playhead ||
+      old.glossy != glossy ||
+      old.plain != plain;
+}
+
+/// A canvas that can also take plain text, such as a PDF page, where
+/// laid-out paragraphs can't be read back.
+abstract class StaffTextSink {
+  void drawText(String text, Offset at, {required double size, bool bold = false});
 }

@@ -19,26 +19,7 @@ class Practice {
 
   /// Just the bars of [step], moved to the start, so they can be shown and
   /// played on their own. A note tied on into the next step ends here.
-  static Score slice(Score s, int step) {
-    final from = step * barsPerStep * TuneEdits.bar, to = from + barsPerStep * TuneEdits.bar;
-    final events = [
-      for (final e in s.events)
-        if (e.at >= from && e.at < to)
-          e.copyWith(at: e.at - from),
-    ];
-    if (events.isNotEmpty && events.last.tie) {
-      final e = events.removeLast();
-      events.add(e.copyWith(tie: false));
-    }
-    final probe = Score(bpm: s.bpm, unitSeconds: s.unitSeconds, clef: s.clef, events: events, noteCount: 0);
-    return Score(
-      bpm: s.bpm,
-      unitSeconds: s.unitSeconds,
-      clef: s.clef,
-      events: events,
-      noteCount: probe.pitches.length,
-    );
-  }
+  static Score slice(Score s, int step) => TuneEdits.bars(s, step * barsPerStep, barsPerStep);
 
   static bool allDone(Tune t) => t.stepsDone.length >= stepCount(t.score);
 
