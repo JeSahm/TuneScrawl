@@ -24,11 +24,11 @@ class Practice {
     final events = [
       for (final e in s.events)
         if (e.at >= from && e.at < to)
-          ScoreEvent(kind: e.kind, midi: e.midi, units: e.units, at: e.at - from, tie: e.tie),
+          e.copyWith(at: e.at - from),
     ];
     if (events.isNotEmpty && events.last.tie) {
       final e = events.removeLast();
-      events.add(ScoreEvent(kind: e.kind, midi: e.midi, units: e.units, at: e.at));
+      events.add(e.copyWith(tie: false));
     }
     final probe = Score(bpm: s.bpm, unitSeconds: s.unitSeconds, clef: s.clef, events: events, noteCount: 0);
     return Score(

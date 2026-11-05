@@ -15,6 +15,7 @@ class ScoreEvent {
     required this.at,
     this.midi,
     this.tie = false,
+    this.confidence = 1,
   });
 
   final EventKind kind;
@@ -27,7 +28,20 @@ class ScoreEvent {
   /// True when this note continues into the next event.
   final bool tie;
 
+  /// How sure the transcription is of this note, 0 to 1 (Story 6). A note
+  /// the user has set by hand is certain.
+  final double confidence;
+
   bool get isNote => kind == EventKind.note;
+
+  ScoreEvent copyWith({int? midi, int? at, bool? tie, double? confidence}) => ScoreEvent(
+        kind: kind,
+        midi: midi ?? this.midi,
+        units: units,
+        at: at ?? this.at,
+        tie: tie ?? this.tie,
+        confidence: confidence ?? this.confidence,
+      );
 }
 
 /// A transcribed melody in standard 4/4 notation.
@@ -119,6 +133,7 @@ class Quantizer {
     // add up over the phrase and shift later notes.
     final onsets = [0];
     final units = <double>[];
+    final misfit = <double>[];
     var local = unit;
     gk = 0;
     kk = 0;
@@ -129,13 +144,24 @@ class Quantizer {
       onsets.add(onsets.last + k);
       gk += g * k;
       kk += k * k;
-      if ((beats - k).abs() < 0.25) local += follow * (g / k - local);
+      misfit.add((beats - k).abs());
+      if (misfit.last < 0.25) local += follow * (g / k - local);
     }
     units.add(local);
+
+    // A note is only as sure as its pitch and the gaps either side of it: a
+    // gap halfway between two lengths could have been written either way.
+    final confidence = [
+      for (var i = 0; i < notes.length; i++)
+        math.min(
+          notes[i].confidence,
+          _rhythmConfidence(math.max(i > 0 ? misfit[i - 1] : 0, i < misfit.length ? misfit[i] : 0)),
+        ),
+    ];
     final bpm = (kk > 0 ? 30 * kk / gk : 30 / unit).round().clamp(40, 200);
     unit = 30 / bpm;
 
-    final raw = <({EventKind kind, int? midi, int units})>[];
+    final raw = <({EventKind kind, int? midi, int units, double confidence})>[];
     for (var i = 0; i < notes.length; i++) {
       final n = notes[i];
       var len = ((n.end - n.start) / units[i]).round();
@@ -145,15 +171,15 @@ class Quantizer {
         // A short breath between notes reads as legato, not as a rest.
         if (room - len <= 1) len = room;
         if (len > room) len = room;
-        raw.add((kind: EventKind.note, midi: n.midi, units: len));
-        if (room > len) raw.add((kind: EventKind.rest, midi: null, units: room - len));
+        raw.add((kind: EventKind.note, midi: n.midi, units: len, confidence: confidence[i]));
+        if (room > len) raw.add((kind: EventKind.rest, midi: null, units: room - len, confidence: 1.0));
       } else {
-        raw.add((kind: EventKind.note, midi: n.midi, units: len));
+        raw.add((kind: EventKind.note, midi: n.midi, units: len, confidence: confidence[i]));
       }
     }
 
     final used = raw.fold<int>(0, (s, r) => s + r.units);
-    if (used % bar != 0) raw.add((kind: EventKind.rest, midi: null, units: bar - used % bar));
+    if (used % bar != 0) raw.add((kind: EventKind.rest, midi: null, units: bar - used % bar, confidence: 1.0));
 
     // Split at barlines and into writable durations, tying split notes.
     final events = <ScoreEvent>[];
@@ -172,6 +198,7 @@ class Quantizer {
           units: piece,
           at: pos,
           tie: r.kind == EventKind.note && left > 0,
+          confidence: r.confidence,
         ));
         pos += piece;
       }
@@ -186,4 +213,9 @@ class Quantizer {
       noteCount: notes.length,
     );
   }
+
+  /// 1 while a gap fits the grid closely; falling to 0.3 when it sits
+  /// halfway between two lengths. Never 0: the nearer length is still the
+  /// likelier one.
+  static double _rhythmConfidence(double misfit) => 1 - 0.7 * ((misfit - 0.2) / 0.25).clamp(0.0, 1.0);
 }

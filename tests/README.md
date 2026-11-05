@@ -53,6 +53,75 @@ recording.
 | A finished session persists | After stop, no draft is left, and a restart shows the idea unchanged |
 | *(Negative)* Auto-save fails | A warning appears while recording; on reopening, the app says the idea was lost, or that saving stopped part-way and only the start was kept |
 
+## Story 6: trustworthy, self-verifiable accuracy
+
+| File | What it is | Live copy |
+|---|---|---|
+| [story6_confidence_test.dart](story6_confidence_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story6_confidence_test.dart` |
+
+Every note gets a confidence score, which is the lowest of four checks:
+
+- whether it sat between two semitones;
+- how much its pitch wobbled;
+- how clearly pitched the sound was;
+- how well the gaps either side of it fit the beat.
+
+A bar is marked **check** when any of its notes scores below 0.6. A line under the
+title gives the overall verdict: sure, mostly sure, or not sure. A note you've set by
+hand counts as certain.
+
+The thresholds were set against the synthetic voices:
+
+- Clean takes in 6 different voices score fully sure.
+- A bar sung 30 cents off isn't flagged, because that's within normal drift.
+- A bar sung 40 or 50 cents off is flagged.
+- A take with every note 50 cents off is refused.
+
+| Criterion | Tests |
+|---|---|
+| A confidence indicator, overall and per bar | A clear take is sure of every bar, and the idea says so |
+| A low-confidence bar is flagged | Only the bar sung a quarter tone off is flagged; the staff shades it, the text names it, and fixing its notes by hand clears the flag |
+| Playback matches the notation | Every pitch and length played is the one written |
+| *(Negative)* Too poor to trust | A take of mostly unclear notes is refused, the app asks for a re-record, and nothing is saved |
+
+## Story 7: understandable without formal training
+
+| File | What it is | Live copy |
+|---|---|---|
+| [story7_plain_language_test.dart](story7_plain_language_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story7_plain_language_test.dart` |
+
+Music words on screen ("bars", "beats a minute", "check") have a dotted underline.
+One tap shows what they mean. Tapping any symbol on the staff, such as the clef, a
+note, a rest or a sharp, explains it in plain words. Bars are numbered. **Export
+sheet music** saves a standard MusicXML file, which MuseScore, Finale, Sibelius and
+Dorico all open, with none of TuneScrawl's on-screen extras in it.
+
+| Criterion | Tests |
+|---|---|
+| A plain-language tooltip on one tap | "beats a minute" and "bars" explain themselves; every marked term has an entry; tapping the clef, a quarter note and a half note explains each; every symbol a tap can land on has an entry |
+| Basic structure from visual cues | Bars are numbered, and a step shows its real bar numbers |
+| An export is standard, unmodified notation | The file is MusicXML 4.0 with exactly the tune's notes, clef and bars; no letter names, flags or anything else from the screen; a blocked download is reported |
+| *(Negative)* No explanation available | A term without an entry says "TuneScrawl doesn't have an explanation for this yet." |
+
+## Story 8: a free or low-cost alternative
+
+| File | What it is | Live copy |
+|---|---|---|
+| [story8_free_plan_test.dart](story8_free_plan_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story8_free_plan_test.dart` |
+
+The free plan is a **demo**. Its limit of 20 new ideas a month and its "TuneScrawl
+Plus, $3 a month" price are placeholders in `flutter_app/lib/library/plan.dart`, and
+there is no way to pay. Only starting a new idea is ever limited. Opening, playing,
+editing, exporting, adding to an idea and recovering an interrupted recording are
+always free.
+
+| Criterion | Tests |
+|---|---|
+| No payment to see the sheet music | A take becomes notation with no price or plan name anywhere on screen |
+| Repeated use stays low cost | Every idea up to the limit is free; ideas from earlier months don't count |
+| The upsell is kept apart from the core | At the limit, an idea still opens, plays, exports, is edited and grows; the plan line sits below the list of ideas; an interrupted take is still recovered |
+| *(Negative)* At the limit | Pressing record states the limit, when it resets and the price, says Plus is a demo, and records nothing |
+
 ## CRUD: create, read, update and delete a tune
 
 [crud_test.dart](crud_test.dart) is a copy of

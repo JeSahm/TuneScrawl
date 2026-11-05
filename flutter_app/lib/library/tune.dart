@@ -75,7 +75,7 @@ Map<String, Object?> scoreToJson(Score s) => {
       'noteCount': s.noteCount,
       'events': [
         for (final e in s.events)
-          {'kind': e.kind.name, 'midi': e.midi, 'units': e.units, 'at': e.at, 'tie': e.tie},
+          {'kind': e.kind.name, 'midi': e.midi, 'units': e.units, 'at': e.at, 'tie': e.tie, 'confidence': e.confidence},
       ],
     };
 
@@ -94,6 +94,8 @@ Score scoreFromJson(Map<String, Object?> j) => Score(
               units: (e['units']! as num).toInt(),
               at: (e['at']! as num).toInt(),
               tie: e['tie']! as bool,
+              // Tunes saved before Story 6 carry no confidence: treat them as sure.
+              confidence: (e['confidence'] as num?)?.toDouble() ?? 1,
             );
           }(),
       ],

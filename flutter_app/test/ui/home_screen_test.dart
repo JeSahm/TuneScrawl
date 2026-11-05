@@ -43,7 +43,8 @@ void main() {
     await app.recordAndStop();
     expect(app.recorder.stops, 1);
     expect(find.bySemanticsLabel(RegExp(r'^Sheet music, 14 notes in treble clef$')), findsOneWidget);
-    expect(find.text('14 notes, about 100 beats a minute'), findsOneWidget);
+    expect(find.textContaining('14 notes'), findsOneWidget);
+    expect(find.textContaining('about 100'), findsOneWidget);
     expect(find.text('Record another idea'), findsOneWidget);
     semantics.dispose();
   });

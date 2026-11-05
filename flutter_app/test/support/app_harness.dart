@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tunescrawl/audio/recorder.dart';
 import 'package:tunescrawl/library/draft_store.dart';
+import 'package:tunescrawl/library/file_saver.dart';
 import 'package:tunescrawl/library/tune_store.dart';
 import 'package:tunescrawl/main.dart';
 import 'package:tunescrawl/transcription/pitch_frame.dart';
@@ -21,6 +22,8 @@ Future<void> loadFonts() async {
     ..addFont(rootBundle.load('assets/fonts/Roboto-Medium.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Roboto-Bold.ttf'));
   await roboto.load();
+  // Icons too, so goldens show them rather than placeholder boxes.
+  await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
 }
 
 /// Plays a different pre-computed take each time recording starts, as if it
@@ -52,13 +55,15 @@ class AppHarness {
       : recorder = TakesRecorder(takes, error: micError),
         store = store ?? MemoryTuneStore(),
         drafts = drafts ?? MemoryDraftStore(),
-        player = FakePlayer();
+        player = FakePlayer(),
+        saver = FakeSaver();
 
   final WidgetTester tester;
   final TakesRecorder recorder;
   final MemoryTuneStore store;
   final MemoryDraftStore drafts;
   final FakePlayer player;
+  final FakeSaver saver;
 
   static final transcriber = Transcriber();
 
@@ -73,6 +78,7 @@ class AppHarness {
       store: store,
       drafts: drafts,
       player: player,
+      saver: saver,
       now: () => fixedNow,
     ));
     await tester.pumpAndSettle();
@@ -91,5 +97,18 @@ class AppHarness {
     await tester.ensureVisible(find.byKey(key));
     await tester.tap(find.byKey(key));
     await tester.pumpAndSettle();
+  }
+}
+
+/// Keeps files instead of downloading them. Set [fail] to act like a
+/// browser that blocks downloads.
+class FakeSaver implements FileSaver {
+  final List<({String name, String content, String mimeType})> saved = [];
+  bool fail = false;
+
+  @override
+  void save(String name, String content, {required String mimeType}) {
+    if (fail) throw StateError('downloads blocked');
+    saved.add((name: name, content: content, mimeType: mimeType));
   }
 }

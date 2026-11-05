@@ -100,9 +100,9 @@ class TuneEdits {
   }
 
   static ScoreEvent _move(ScoreEvent e, int at) =>
-      ScoreEvent(kind: e.kind, midi: e.midi, units: e.units, at: at, tie: e.tie);
+      e.copyWith(at: at);
   static ScoreEvent _withMidi(ScoreEvent e, int midi) =>
-      ScoreEvent(kind: e.kind, midi: midi, units: e.units, at: e.at, tie: e.tie);
+      e.copyWith(midi: midi, confidence: 1);
   static ScoreEvent _withTie(ScoreEvent e, bool tie) =>
-      ScoreEvent(kind: e.kind, midi: e.midi, units: e.units, at: e.at, tie: tie);
+      e.copyWith(tie: tie);
 }

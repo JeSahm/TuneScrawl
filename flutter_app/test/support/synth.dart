@@ -48,16 +48,18 @@ Float32List instrument(Melody melody, {double bpm = 100}) {
 
 /// A human voice: vibrato, slow drift, a scoop up into each note, softer
 /// attacks, breath noise, and a short breath between notes.
-Float32List voice(Melody melody, {double bpm = 100, int seed = 7}) {
+/// [cents] sings note i that many cents away from where it should be, to
+/// test notes that land between two pitches.
+Float32List voice(Melody melody, {double bpm = 100, int seed = 7, Map<int, double> cents = const {}}) {
   final rnd = math.Random(seed);
   final beat = 60 / bpm;
   final parts = <Float32List>[];
   var drift = 0.0;
-  for (final (midi, beats) in melody) {
+  for (final (n, (midi, beats)) in melody.indexed) {
     final len = (beats * beat * sampleRate).round();
     final breath = (0.06 * sampleRate).round();
     final sung = len - breath;
-    final f0 = _hz(midi.toDouble());
+    final f0 = _hz(midi + (cents[n] ?? 0) / 100);
     var phase = 0.0;
     drift = (drift + (rnd.nextDouble() - 0.5) * 12).clamp(-15.0, 15.0);
     parts.add(_render(len, (i) {

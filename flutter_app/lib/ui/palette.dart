@@ -13,9 +13,14 @@ class Palette extends ThemeExtension<Palette> {
     required this.action,
     required this.record,
     required this.hair,
+    required this.doubt,
   });
 
   final Color paper, sheet, rule, ink, inkSoft, action, record, hair;
+
+  /// Marks bars the transcription isn't sure of (Story 6): amber, so it
+  /// reads as "check this", not as an error.
+  final Color doubt;
 
   static const light = Palette(
     paper: Color(0xFFE9ECF2),
@@ -26,6 +31,7 @@ class Palette extends ThemeExtension<Palette> {
     action: Color(0xFF2C4A94),
     record: Color(0xFFCF2E3E),
     hair: Color(0xFFCDD4E1),
+    doubt: Color(0xFFA86200),
   );
 
   static const dark = Palette(
@@ -37,6 +43,7 @@ class Palette extends ThemeExtension<Palette> {
     action: Color(0xFF93ABE9),
     record: Color(0xFFE4475A),
     hair: Color(0xFF2D3443),
+    doubt: Color(0xFFE8A64A),
   );
 
   static Palette of(BuildContext context) => Theme.of(context).extension<Palette>()!;

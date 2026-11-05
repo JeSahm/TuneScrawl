@@ -6,6 +6,9 @@ import '../audio/note_player.dart';
 import '../audio/playback_plan.dart';
 import '../audio/recorder.dart';
 import '../library/draft_store.dart';
+import '../library/file_saver.dart';
+import '../library/music_xml.dart';
+import '../library/plan.dart';
 import '../library/practice.dart';
 import '../library/tune.dart';
 import '../library/tune_edits.dart';
@@ -13,6 +16,7 @@ import '../library/tune_store.dart';
 import '../transcription/pitch_frame.dart';
 import '../transcription/transcriber.dart';
 import 'edit_panel.dart';
+import 'glossary.dart';
 import 'palette.dart';
 import 'staff_painter.dart';
 import 'steps_panel.dart';
@@ -30,6 +34,9 @@ const Map<UnreliableReason, String> unreliableMessages = {
           'single voice or instrument in a quieter spot.',
   UnreliableReason.noNotes:
       'No notes were long enough to write down. Record again and hold each note a little longer.',
+  UnreliableReason.mostlyUnclear:
+      'Most of the notes in this take were unclear, so writing them down would mean guessing. '
+          'Record again somewhere quiet, holding each note steady.',
 };
 
 const Map<MicProblem, String> micMessages = {
@@ -67,7 +74,30 @@ String emptyDraftMessage(Draft d) =>
 
 String _clock(double s) => '${s ~/ 60}:${(s % 60).floor().toString().padLeft(2, '0')}';
 
-enum _Notice { none, unreliable, micError, notSaved, unreadableLibrary, draftFailing, recovered, lostDraft, emptyDraft }
+// Story 8: the free plan's limit, kept apart from everything that stays free.
+String limitMessage(DateTime now) =>
+    'You’ve started ${Plan.freeIdeasPerMonth} new ideas this month, the free plan’s limit. Your ideas '
+    'stay free to open, play, edit, export and add to. New ideas are free again from '
+    '${Plan.resetsOn(now)}, or ${Plan.plusName} (${Plan.plusPrice}) would lift the limit. '
+    '${Plan.plusName} is a demo in this prototype, so there’s no way to pay yet.';
+
+const String exportFailedMessage =
+    'The sheet music couldn’t be saved as a file. Check that your browser allows downloads, then '
+    'press Export sheet music again.';
+
+enum _Notice {
+  none,
+  unreliable,
+  micError,
+  notSaved,
+  unreadableLibrary,
+  draftFailing,
+  recovered,
+  lostDraft,
+  emptyDraft,
+  limit,
+  exportFailed,
+}
 
 /// The app's one screen: your ideas, the current idea, and the record button.
 /// Ideas are saved on this device the moment they're written down, and a
@@ -80,6 +110,7 @@ class HomeScreen extends StatefulWidget {
     required this.store,
     required this.drafts,
     required this.player,
+    required this.saver,
     this.now = DateTime.now,
   });
 
@@ -87,6 +118,7 @@ class HomeScreen extends StatefulWidget {
   final Transcriber transcriber;
   final TuneStore store;
   final DraftStore drafts;
+  final FileSaver saver;
   final NotePlayer player;
   final DateTime Function() now;
 
@@ -119,6 +151,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// left unfinished last time.
   bool _stepping = false;
   bool _resumed = false;
+
+  /// Glossary entry for the staff symbol last tapped (Story 7).
+  String? _explained;
 
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
@@ -231,9 +266,16 @@ class _HomeScreenState extends State<HomeScreen> {
   // ---- Recording ----------------------------------------------------------
 
   Future<void> _start({bool append = false}) async {
+    // Only a new idea counts toward the free plan; adding to one never does.
+    final now = widget.now();
+    if (!(append && _current != null) && !Plan.canStartNew(_tunes, now)) {
+      setState(() => _show(_Notice.limit, limitMessage(now)));
+      return;
+    }
     await _stopPlayback();
     _frames.clear();
     setState(() {
+      _explained = null;
       _recording = true;
       _appending = append && _current != null;
       if (!_appending) _current = null;
@@ -309,12 +351,13 @@ class _HomeScreenState extends State<HomeScreen> {
     await _stopPlayback();
     setState(() {
       _current = t;
+      _explained = null;
       _editing = false;
       _selected = null;
       // A tune part-way through its steps opens at the step left off on.
       _stepping = Practice.inProgress(t);
       _resumed = _stepping;
-      if (const [_Notice.unreliable, _Notice.micError, _Notice.recovered, _Notice.emptyDraft].contains(_notice)) {
+      if (const [_Notice.unreliable, _Notice.micError, _Notice.recovered, _Notice.emptyDraft, _Notice.limit].contains(_notice)) {
         _show(_Notice.none, '');
       }
     });
@@ -354,6 +397,20 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(p.cancel());
     await widget.player.stop();
     if (mounted) setState(() => _playingEvent = null);
+  }
+
+  // ---- Sharing ------------------------------------------------------------
+
+  /// Saves the tune as a standard MusicXML file for anyone's notation app.
+  void _export() {
+    final t = _current;
+    if (t == null) return;
+    try {
+      widget.saver.save(MusicXml.fileName(t), MusicXml.of(t), mimeType: 'application/vnd.recordare.musicxml+xml');
+      if (_notice == _Notice.exportFailed) setState(() => _show(_Notice.none, ''));
+    } catch (_) {
+      setState(() => _show(_Notice.exportFailed, exportFailedMessage));
+    }
   }
 
   // ---- Learning in steps --------------------------------------------------
@@ -456,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: LayoutBuilder(
           builder: (context, box) {
             final wide = box.maxWidth >= 820;
-            final library = _Library(tunes: _tunes, current: _current, onOpen: _open);
+            final library = _Library(tunes: _tunes, current: _current, onOpen: _open, now: widget.now());
             final main = _main(context);
             final header = Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
@@ -518,17 +575,36 @@ class _HomeScreenState extends State<HomeScreen> {
           decoration: const InputDecoration(border: InputBorder.none, isDense: true, labelText: null, hintText: 'Name this idea'),
         ),
         const SizedBox(height: 4),
-        Text('${s!.noteCount} notes, about ${s.bpm} beats a minute', style: text.bodyMedium?.copyWith(color: c.inkSoft)),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('${s!.noteCount} notes · ${TuneEdits.barCount(s)} ', style: text.bodyMedium?.copyWith(color: c.inkSoft)),
+            Term(TuneEdits.barCount(s) == 1 ? 'bar' : 'bars',
+                entry: 'bar', key: const Key('term-bar'), style: text.bodyMedium?.copyWith(color: c.inkSoft)),
+            Text(' · about ${s.bpm} ', style: text.bodyMedium?.copyWith(color: c.inkSoft)),
+            Term('beats a minute', key: const Key('term-bpm'), style: text.bodyMedium?.copyWith(color: c.inkSoft)),
+          ],
+        ),
         if (t.interrupted)
           Text('Interrupted: recovered from a recording that didn’t reach stop.',
               key: const Key('interrupted-label'), style: text.bodyMedium?.copyWith(color: c.record)),
+        if (!_recording) ...[
+          const SizedBox(height: 6),
+          _SurenessLine(score: s),
+        ],
       ],
       const SizedBox(height: 20),
       _Sheet(
         score: showTune ? _shownScore : null,
         listening: _recording,
         highlight: _playingEvent ?? (_editing && _selected != null && s != null ? EditPanel.notesOf(s)[_selected!].event : null),
+        firstBar: _stepping && t != null ? Practice.barsOf(t.score, Practice.current(t)).$1 : 1,
+        onExplain: (key) => setState(() => _explained = key),
       ),
+      if (_explained != null) ...[
+        const SizedBox(height: 12),
+        _Explanation(entry: _explained!, onClose: () => setState(() => _explained = null)),
+      ],
       const SizedBox(height: 20),
       if (_notice != _Notice.none) ...[
         _NoticeBox(
@@ -541,6 +617,8 @@ class _HomeScreenState extends State<HomeScreen> {
             _Notice.recovered => 'Recovered an interrupted recording',
             _Notice.lostDraft => 'Idea not saved',
             _Notice.emptyDraft => 'Nothing to recover',
+            _Notice.limit => 'Free plan limit reached',
+            _Notice.exportFailed => 'Not exported',
             _Notice.none => '',
           },
           message: _message,
@@ -614,6 +692,7 @@ class _HomeScreenState extends State<HomeScreen> {
               },
               child: Text(_editing ? 'Done editing' : 'Edit notes'),
             ),
+            OutlinedButton(key: const Key('export'), onPressed: _export, child: const Text('Export sheet music')),
             TextButton(key: const Key('delete-tune'), onPressed: _deleteTune, child: const Text('Delete idea')),
           ],
         ),
@@ -645,11 +724,12 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _Library extends StatelessWidget {
-  const _Library({required this.tunes, required this.current, required this.onOpen});
+  const _Library({required this.tunes, required this.current, required this.onOpen, required this.now});
 
   final List<Tune> tunes;
   final Tune? current;
   final ValueChanged<Tune> onOpen;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
@@ -694,6 +774,20 @@ class _Library extends StatelessWidget {
                 ),
               ),
             ),
+          // The plan sits apart from the ideas, so nothing about paying is
+          // mixed in with the free core (Story 8).
+          const SizedBox(height: 16),
+          Divider(height: 1, color: c.hair),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              'Free plan: ${Plan.usedThisMonth(tunes, now)} of ${Plan.freeIdeasPerMonth} new ideas this month. '
+              'Opening, playing, editing and exporting are always free.',
+              key: const Key('plan-usage'),
+              style: text.bodySmall?.copyWith(color: c.inkSoft),
+            ),
+          ),
         ],
       ),
     );
@@ -711,11 +805,17 @@ class _Library extends StatelessWidget {
 }
 
 class _Sheet extends StatelessWidget {
-  const _Sheet({required this.score, required this.listening, this.highlight});
+  const _Sheet({required this.score, required this.listening, this.highlight, this.firstBar = 1, this.onExplain});
 
   final Score? score;
   final bool listening;
   final int? highlight;
+
+  /// Number of the first bar shown: later than 1 when showing one step.
+  final int firstBar;
+
+  /// Called with the glossary entry for whatever symbol was tapped.
+  final ValueChanged<String>? onExplain;
 
   @override
   Widget build(BuildContext context) {
@@ -740,15 +840,25 @@ class _Sheet extends StatelessWidget {
                 child: Semantics(
                   label: label,
                   image: true,
-                  child: CustomPaint(
-                    size: Size(width, StaffPainter.height),
-                    painter: StaffPainter(
-                      score: s,
-                      ink: c.ink,
-                      inkSoft: c.inkSoft,
-                      rule: c.rule,
-                      highlight: highlight,
-                      accent: c.action,
+                  child: GestureDetector(
+                    key: const Key('staff'),
+                    onTapUp: (d) {
+                      final entry = StaffPainter.elementAt(s, d.localPosition);
+                      if (entry != null) onExplain?.call(entry);
+                    },
+                    child: CustomPaint(
+                      size: Size(width, StaffPainter.height),
+                      painter: StaffPainter(
+                        score: s,
+                        ink: c.ink,
+                        inkSoft: c.inkSoft,
+                        rule: c.rule,
+                        highlight: highlight,
+                        accent: c.action,
+                        firstBar: firstBar,
+                        doubtful: s == null ? const {} : Confidence.doubtfulBars(s).toSet(),
+                        doubtColor: c.doubt,
+                      ),
                     ),
                   ),
                 ),
@@ -837,6 +947,104 @@ class _RecordButton extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Story 6: how sure TuneScrawl is of the whole take, and which bars to
+/// check, in plain words.
+class _SurenessLine extends StatelessWidget {
+  const _SurenessLine({required this.score});
+
+  final Score score;
+
+  /// e.g. "Bar 3", "Bars 3 and 5", "Bars 1, 2 and 4".
+  static String barList(List<int> bars) {
+    final n = [for (final b in bars) '${b + 1}'];
+    if (n.length == 1) return 'Bar ${n.single}';
+    return 'Bars ${n.sublist(0, n.length - 1).join(', ')} and ${n.last}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Palette.of(context);
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final doubt = Confidence.doubtfulBars(score);
+    final sure = Confidence.sureness(score);
+    final (icon, color, lead) = switch (sure) {
+      Sureness.sure => (Icons.check_circle_outline, c.inkSoft, 'TuneScrawl is sure of every bar.'),
+      Sureness.mostlySure => (Icons.help_outline, c.doubt, 'Mostly sure.'),
+      Sureness.unsure => (Icons.help_outline, c.doubt, 'Not sure of much of this take.'),
+    };
+    return Semantics(
+      container: true,
+      child: Row(
+        key: const Key('sureness'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(padding: const EdgeInsets.only(top: 1, right: 6), child: Icon(icon, size: 18, color: color)),
+          Expanded(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(lead, style: style?.copyWith(color: sure == Sureness.sure ? c.inkSoft : c.ink)),
+                if (doubt.isNotEmpty) ...[
+                  Text(' ${barList(doubt)} ${doubt.length == 1 ? 'is' : 'are'} marked ', style: style?.copyWith(color: c.ink)),
+                  Term('check', key: const Key('term-check'), style: style?.copyWith(color: c.doubt, fontWeight: FontWeight.w700)),
+                  Text(': play ${doubt.length == 1 ? 'it' : 'them'} back to hear if the notes are right.',
+                      style: style?.copyWith(color: c.ink)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Story 7: what the tapped staff symbol means, in plain words.
+class _Explanation extends StatelessWidget {
+  const _Explanation({required this.entry, required this.onClose});
+
+  final String entry;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Palette.of(context);
+    final text = Theme.of(context).textTheme;
+    final known = Glossary.entries.containsKey(entry);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const Key('explanation'),
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 12),
+        decoration: BoxDecoration(color: c.sheet, border: Border(left: BorderSide(color: c.action, width: 3))),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (known)
+                    Text(entry[0].toUpperCase() + entry.substring(1),
+                        style: text.titleSmall?.copyWith(color: c.ink, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(Glossary.explain(entry), style: text.bodyMedium?.copyWith(color: c.ink)),
+                ],
+              ),
+            ),
+            IconButton(
+              key: const Key('close-explanation'),
+              tooltip: 'Close',
+              icon: Icon(Icons.close, size: 18, color: c.inkSoft),
+              onPressed: onClose,
+            ),
+          ],
         ),
       ),
     );

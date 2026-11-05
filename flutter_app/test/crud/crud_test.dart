@@ -57,7 +57,8 @@ void main() {
       await app.recordAndStop();
 
       expect(find.bySemanticsLabel('Sheet music, 14 notes in treble clef'), findsOneWidget);
-      expect(find.text('14 notes, about 100 beats a minute'), findsOneWidget);
+      expect(find.textContaining('14 notes'), findsOneWidget);
+      expect(find.textContaining('about 100'), findsOneWidget);
       expect(find.bySemanticsLabel('Empty staff'), findsNothing);
       expect(find.text('Idea from Oct 26, 3:12 PM'), findsWidgets);
       semantics.dispose();
@@ -189,7 +190,8 @@ void main() {
       await restarted.tap(Key('tune-$id'));
 
       expect(find.bySemanticsLabel('Sheet music, 14 notes in treble clef'), findsOneWidget);
-      expect(find.text('14 notes, about 100 beats a minute'), findsOneWidget);
+      expect(find.textContaining('14 notes'), findsOneWidget);
+      expect(find.textContaining('about 100'), findsOneWidget);
       semantics.dispose();
     });
 

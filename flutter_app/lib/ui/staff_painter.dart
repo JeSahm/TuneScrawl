@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import '../transcription/transcriber.dart';
@@ -15,6 +16,9 @@ class StaffPainter extends CustomPainter {
     required this.rule,
     this.highlight,
     this.accent,
+    this.firstBar = 1,
+    this.doubtful = const {},
+    this.doubtColor,
   });
 
   final Score? score;
@@ -24,6 +28,13 @@ class StaffPainter extends CustomPainter {
   /// playing, or the one selected for editing. Its tied pieces follow it.
   final int? highlight;
   final Color? accent;
+
+  /// Number printed over the first bar: 1, or later when showing one step.
+  final int firstBar;
+
+  /// Bars (counting from 0 in [score]) to shade and label "check" (Story 6).
+  final Set<int> doubtful;
+  final Color? doubtColor;
 
   late Color _pen = ink;
 
@@ -37,6 +48,7 @@ class StaffPainter extends CustomPainter {
   static const double pxPerSecond = 90;
   static const double barPad = 14;
   static const double nameY = bottom + 58;
+  static const double numberY = 12;
 
   static const _letter = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
   static const _sharp = [false, true, false, true, false, false, true, false, true, false, true, false];
@@ -56,6 +68,52 @@ class StaffPainter extends CustomPainter {
 
   /// Width needed to draw [s]; the staff fills at least the available width.
   static double widthFor(Score? s) => s == null ? 0 : _barX(s, (s.totalUnits / 8).ceil()) + 28;
+
+  /// Horizontal centre of event [i]'s note head or rest.
+  static double eventX(Score s, int i) => _slotX(s, s.events[i].at) + headOffset * pxPerUnit(s);
+
+  /// What a tap at [p] landed on, as a glossary key, so tapping any symbol
+  /// can explain it (Story 7). Null when it landed outside the music.
+  static String? elementAt(Score? s, Offset p) {
+    if (p.dy < 0 || p.dy > height) return null;
+    if (p.dx < left - 8) return (s?.clef ?? Clef.treble) == Clef.treble ? 'treble clef' : 'bass clef';
+    if (s == null) return 'staff';
+    if (p.dy < top - 24) return 'bar number';
+    final bars = (s.totalUnits / 8).ceil();
+    if ((p.dx - (_barX(s, bars) - 3)).abs() < 6) return 'final barline';
+    for (var b = 1; b < bars; b++) {
+      if ((p.dx - _barX(s, b)).abs() < 4) return 'barline';
+    }
+
+    int? nearest;
+    var best = 16.0;
+    for (var i = 0; i < s.events.length; i++) {
+      final e = s.events[i];
+      final cx = eventX(s, i);
+      final continued = i > 0 && s.events[i - 1].tie;
+      if (e.isNote && _sharp[_pc(e.midi!)] && !continued && p.dx >= cx - 19 && p.dx < cx - 8) return 'sharp';
+      final d = (p.dx - cx).abs();
+      if (d < best) {
+        best = d;
+        nearest = i;
+      }
+    }
+    if (nearest == null) return 'staff';
+    final e = s.events[nearest];
+    if (!e.isNote) {
+      return switch (e.units) { 8 => 'whole rest', 4 => 'half rest', 2 => 'quarter rest', _ => 'eighth rest' };
+    }
+    if (p.dy > bottom + 40) return 'note name';
+    if (e.tie || (nearest > 0 && s.events[nearest - 1].tie)) return 'tied note';
+    return switch (e.units) {
+      1 => 'eighth note',
+      2 => 'quarter note',
+      3 => 'dotted quarter note',
+      4 => 'half note',
+      6 => 'dotted half note',
+      _ => 'whole note',
+    };
+  }
 
   Paint get _stroke => Paint()
     ..color = _pen
@@ -77,6 +135,30 @@ class StaffPainter extends CustomPainter {
     final s = score;
     _drawClef(canvas, s?.clef ?? Clef.treble);
     if (s == null) return;
+
+    final bars = (s.totalUnits / 8).ceil();
+    for (var b = 0; b < bars; b++) {
+      final x0 = b == 0 ? left - 8 : _barX(s, b), x1 = _barX(s, b + 1);
+      final doubt = doubtful.contains(b) && doubtColor != null;
+      if (doubt) {
+        canvas.drawRect(
+          Rect.fromLTRB(x0, numberY - 4, x1, nameY + 4),
+          Paint()..color = doubtColor!.withValues(alpha: 0.12),
+        );
+      }
+      // Bar numbers show the tune's structure without reading notation (Story 7).
+      final tp = TextPainter(
+        text: TextSpan(
+          style: const TextStyle(fontFamily: 'Roboto', fontSize: 11, fontWeight: FontWeight.w500),
+          children: [
+            TextSpan(text: '${firstBar + b}', style: TextStyle(color: inkSoft)),
+            if (doubt) TextSpan(text: '  check', style: TextStyle(color: doubtColor, fontWeight: FontWeight.w700)),
+          ],
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(x0 + 6, numberY));
+    }
 
     final ppu = pxPerUnit(s);
     final heads = <int, ({double x, double y, bool up})>{};
@@ -107,7 +189,6 @@ class StaffPainter extends CustomPainter {
       );
     }
 
-    final bars = (s.totalUnits / 8).ceil();
     final barPaint = _stroke..strokeWidth = 1.2;
     for (var b = 1; b < bars; b++) {
       final x = _barX(s, b);
@@ -261,5 +342,13 @@ class StaffPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(StaffPainter old) =>
-      old.score != score || old.highlight != highlight || old.accent != accent || old.ink != ink || old.rule != rule || old.inkSoft != inkSoft;
+      old.score != score ||
+      old.highlight != highlight ||
+      old.accent != accent ||
+      old.ink != ink ||
+      old.rule != rule ||
+      old.inkSoft != inkSoft ||
+      old.firstBar != firstBar ||
+      !setEquals(old.doubtful, doubtful) ||
+      old.doubtColor != doubtColor;
 }

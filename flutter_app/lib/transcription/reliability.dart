@@ -16,6 +16,9 @@ enum UnreliableReason {
 
   /// Nothing long enough to count as a note.
   noNotes,
+
+  /// Notes were found, but most of them are guesses (Story 6).
+  mostlyUnclear,
 }
 
 /// Decides whether a take can be trusted before any notation is shown.

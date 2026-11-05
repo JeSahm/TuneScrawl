@@ -1,11 +1,13 @@
 import 'dart:typed_data';
 
+import 'confidence.dart';
 import 'pitch_detector.dart';
 import 'pitch_frame.dart';
 import 'quantizer.dart';
 import 'reliability.dart';
 import 'segmenter.dart';
 
+export 'confidence.dart' show Confidence, Sureness;
 export 'quantizer.dart' show Clef, EventKind, Score, ScoreEvent;
 export 'reliability.dart' show UnreliableReason;
 
@@ -66,6 +68,9 @@ class Transcriber {
     if (problem != null) return Unreliable(problem);
     final notes = _segmenter.segment(frames);
     if (notes.isEmpty) return const Unreliable(UnreliableReason.noNotes);
-    return Transcribed(_quantizer.quantize(notes));
+    final score = _quantizer.quantize(notes);
+    // Story 6: a take that is mostly guesses is refused, not shown as finished.
+    if (Confidence.overall(score) < Confidence.minOverall) return const Unreliable(UnreliableReason.mostlyUnclear);
+    return Transcribed(score);
   }
 }

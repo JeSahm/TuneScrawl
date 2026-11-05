@@ -3,12 +3,15 @@ import 'stats.dart';
 
 /// A detected note in seconds, before it is fitted to a rhythm grid.
 class SungNote {
-  SungNote(this.start, this.end, this.midi, {this.reattack = false});
+  SungNote(this.start, this.end, this.midi, {this.reattack = false, this.confidence = 1});
 
   final double start;
   double end;
   final int midi;
   final bool reattack;
+
+  /// How sure the pitch is, 0 to 1. See [Segmenter.pitchConfidence].
+  double confidence;
 }
 
 /// Turns pitch frames into notes. Smoothing absorbs vibrato and breath, a
@@ -38,6 +41,22 @@ class Segmenter {
     return q;
   }
 
+  /// How sure a note's pitch is, from the smoothed pitches [ms] heard during
+  /// it and their mean [clarity]: the lowest of three checks, so the flag
+  /// always has one plain reason behind it. A note sitting between two
+  /// semitones, wobbling, or barely pitched at all is a guess.
+  static double pitchConfidence(List<double> ms, double clarity) {
+    final mid = median(ms);
+    final between = (mid - mid.round()).abs();
+    final wobble = median([for (final m in ms) (m - mid).abs()]);
+    double fall(double v, double good, double bad) => (1 - (v - good) / (bad - good)).clamp(0.0, 1.0);
+    return [
+      fall(between, 0.25, 0.45),
+      fall(wobble, 0.3, 0.7),
+      fall(-clarity, -0.85, -0.6),
+    ].reduce((a, b) => a < b ? a : b);
+  }
+
   List<SungNote> segment(List<PitchFrame> frames) {
     final smooth = List<double?>.generate(frames.length, (i) {
       if (frames[i].midi == null) return null;
@@ -56,7 +75,13 @@ class Segmenter {
     void close(double endT) {
       final c = cur;
       if (c != null && endT - c.start >= minNoteSec) {
-        notes.add(SungNote(c.start, endT, median(c.ms).round(), reattack: c.reattack));
+        final clear = [
+          for (var k = c.startIndex; k < frames.length && frames[k].t < endT; k++)
+            if (frames[k].voiced) frames[k].clarity,
+        ];
+        final clarity = clear.isEmpty ? 0.0 : clear.reduce((a, b) => a + b) / clear.length;
+        notes.add(SungNote(c.start, endT, median(c.ms).round(),
+            reattack: c.reattack, confidence: pitchConfidence(c.ms, clarity)));
       }
       cur = null;
       pending = [];
@@ -123,8 +148,9 @@ class Segmenter {
       final prev = out.isEmpty ? null : out.last;
       if (prev != null && !n.reattack && prev.midi == n.midi && n.start - prev.end < 0.06) {
         prev.end = n.end;
+        if (n.confidence < prev.confidence) prev.confidence = n.confidence;
       } else {
-        out.add(SungNote(n.start, n.end, n.midi, reattack: n.reattack));
+        out.add(SungNote(n.start, n.end, n.midi, reattack: n.reattack, confidence: n.confidence));
       }
     }
     return out;
