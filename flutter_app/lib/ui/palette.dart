@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// TuneScrawl's colours: the Aero mock-up (tunescrawl-ui.html), sky blue glass,
+/// TuneScrawl's colours: the Aero mock-up (docs/design/tunescrawl-ui.html), sky blue glass,
 /// glossy aqua, record red and fresh green. One light palette: the glass
 /// and sky look is a light design by nature.
 @immutable

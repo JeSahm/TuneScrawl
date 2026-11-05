@@ -9,7 +9,7 @@ import 'staff_painter.dart';
 
 /// The pieces of the Aero design: a sky behind everything, a glass window,
 /// glass panels, the red record orb, the "now hearing" readout and the
-/// level meter. Ported from the Aero mock-up, tunescrawl-ui.html.
+/// level meter. Ported from the Aero mock-up, docs/design/tunescrawl-ui.html.
 
 /// Light, airy text: the design's large headings.
 TextStyle aeroHeading(BuildContext context, {double size = 30}) => TextStyle(

@@ -129,7 +129,7 @@ always free.
 | [aero_gui_test.dart](aero_gui_test.dart) | What each part of the Aero design does | `flutter_app/test/ui/aero_gui_test.dart` |
 | [aero_exports_test.dart](aero_exports_test.dart) | The MIDI and PDF files, the key and the tempo | `flutter_app/test/library/exports_test.dart` |
 
-The app follows the Aero mock-up (`tunescrawl-ui.html`): a sky backdrop, a glass
+The app follows the Aero mock-up ([docs/design/tunescrawl-ui.html](../docs/design/tunescrawl-ui.html)): a sky backdrop, a glass
 window, glossy buttons and a red record orb. The mock-up's sample data and timers
 are replaced with the real thing:
 

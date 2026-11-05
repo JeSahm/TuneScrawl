@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TuneScrawl</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&family=Noto+Music&display=swap">
+<style>
+/* ------------------------------------------------------------------
+   TuneScrawl: Frutiger Aero UI (standalone)
+   Palette and gradients live in the :root variables so they are easy
+   to retheme or map onto your own design tokens.
+------------------------------------------------------------------- */
+:root {
+  --ink: #0f3b57;
+  --ink-soft: #2f5a73;
+  --muted: #3b6680;
+  --staff-line: #a9c8d9;
+  --staff-ink: #6f95ab;
+  --clef: #14516f;
+
+  --note-aqua: radial-gradient(circle at 35% 30%, #b8f0ff 0%, #2a9fd8 45%, #0b4f7c 100%);
+  --note-green: radial-gradient(circle at 35% 30%, #e0ffb8 0%, #5dbb2f 45%, #2a6f12 100%);
+
+  --font: 'Segoe UI', Frutiger, 'Open Sans', Tahoma, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+[hidden] { display: none !important; }
+button { font-family: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid #0f6fa8; outline-offset: 2px; }
+
+/* ---------- page backdrop ---------- */
+.page {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  padding: 36px 44px 64px;
+  font-family: var(--font);
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse 60% 40% at 18% 0%, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 100%),
+    linear-gradient(180deg, #3fb0ec 0%, #8fd6f6 40%, #d6f1ff 68%, #b9ecc0 90%, #8fd37a 100%);
+}
+.scenery { position: absolute; inset: 0; pointer-events: none; }
+.hill { position: absolute; width: 1300px; height: 520px; border-radius: 50%; }
+.hill.left  { left: -300px; bottom: -330px; background: radial-gradient(ellipse at 50% 20%, #9be37f 0%, #4fae43 70%, #388f33 100%); }
+.hill.right { right: -360px; bottom: -380px; background: radial-gradient(ellipse at 50% 20%, #b4ee8c 0%, #62bb4b 70%, #3e9a37 100%); }
+.bubble {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.8);
+  background: radial-gradient(circle at 32% 28%, rgba(255,255,255,.95) 0%, rgba(255,255,255,.25) 35%, rgba(120,210,245,.25) 70%, rgba(255,255,255,.6) 100%);
+  animation: drift 5s ease-in-out infinite alternate;
+}
+.bubble.green { background: radial-gradient(circle at 32% 28%, rgba(255,255,255,.95) 0%, rgba(255,255,255,.25) 35%, rgba(150,230,170,.3) 70%, rgba(255,255,255,.6) 100%); }
+
+/* ---------- glossy buttons ---------- */
+.aero {
+  background: linear-gradient(#b4efff 0%, #4cc0f2 48%, #1c9bdc 52%, #58d0f8 100%);
+  border: 1px solid #1a7fb3;
+  color: #fff;
+  text-shadow: 0 -1px 0 rgba(0,70,110,.6);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 2px 5px rgba(0,60,100,.35);
+}
+.aero:hover { filter: brightness(1.08); }
+.aero:active { filter: brightness(.94); }
+.silver {
+  background: linear-gradient(#ffffff 0%, #e6f0f6 48%, #cddde8 52%, #e9f3f8 100%);
+  border: 1px solid #86a9bd;
+  color: #123f58;
+  box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(0,50,80,.25);
+}
+.silver:hover { background: linear-gradient(#ffffff 0%, #d9eefa 48%, #b3dcf3 52%, #d6effb 100%); border-color: #3b9bd0; }
+.silver:active { filter: brightness(.95); }
+
+/* ---------- app window ---------- */
+.window {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.85);
+  background: rgba(225,246,255,.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 0 0 1px rgba(20,90,140,.45), 0 18px 48px rgba(10,70,110,.45), inset 0 1px 0 rgba(255,255,255,.9);
+  overflow: hidden;
+}
+.titlebar {
+  height: 42px;
+  padding-left: 14px;
+  display: flex; align-items: center; justify-content: space-between;
+  background: linear-gradient(#d4f1ff 0%, #98d9f7 46%, #6ec6ee 50%, #a3e0f8 100%);
+  border-bottom: 1px solid #4a9cc7;
+}
+.titlebar .brand { display: flex; align-items: center; gap: 10px; }
+.app-orb {
+  position: relative; width: 22px; height: 22px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 70%, #5fd0ff 0%, #1479b8 100%);
+  border: 1px solid #0c5e91;
+  box-shadow: 0 1px 2px rgba(0,50,90,.5);
+}
+.app-orb::after {
+  content: ""; position: absolute; left: 3px; right: 3px; top: 1px; height: 9px; border-radius: 50%;
+  background: linear-gradient(rgba(255,255,255,.95), rgba(255,255,255,.15));
+}
+.app-title { font-size: 15px; font-weight: 600; color: #0b3550; text-shadow: 0 0 8px rgba(255,255,255,.95), 0 0 2px rgba(255,255,255,.9); }
+.winbtns { display: flex; gap: 2px; align-self: flex-start; padding-right: 10px; }
+.winbtn { width: 30px; height: 22px; padding: 0; border-radius: 0 0 4px 4px; border-top: 0; display: grid; place-items: center; }
+.winbtn.close {
+  width: 46px; border-radius: 0 0 5px 5px; border: 1px solid #7d1209; border-top: 0; color: #fff;
+  background: linear-gradient(#f5a89f 0%, #e5503f 48%, #c4210f 52%, #ec6a55 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 1px 3px rgba(100,10,0,.5);
+}
+.winbtn.close:hover { filter: brightness(1.1); }
+
+.body { padding: 32px 36px 36px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px; }
+.main { flex: 999 1 620px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+
+.panel-glass {
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.9);
+  background: linear-gradient(rgba(255,255,255,.7), rgba(215,240,252,.55));
+  box-shadow: 0 3px 12px rgba(20,80,120,.25), inset 0 1px 0 #fff;
+}
+
+/* ---------- score card ---------- */
+.score {
+  border-radius: 8px;
+  border: 1px solid #7fa8bf;
+  background: linear-gradient(#ffffff 0%, #f1f9fd 100%);
+  box-shadow: 0 4px 14px rgba(20,80,120,.28), inset 0 1px 0 #fff;
+  overflow: hidden;
+}
+.score-head { padding: 22px 32px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.score-title { font-size: 30px; font-weight: 300; line-height: 1.1; text-shadow: 0 1px 0 #fff; }
+.chip { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 14px; border-radius: 14px; font-size: 13px; font-weight: 600; }
+.rec-dot { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffb3a8, #e0291a 70%); box-shadow: 0 0 6px rgba(229,59,44,.8); }
+.score-body { padding: 20px 32px; }
+.staff { position: relative; height: 230px; }
+.staff-line { position: absolute; left: 0; right: 0; height: 2px; background: var(--staff-line); }
+.clef { position: absolute; left: 6px; top: 40px; font-family: 'Noto Music', serif; font-size: 112px; line-height: 1; color: var(--clef); }
+.notes { position: absolute; left: 120px; right: 8px; top: 0; bottom: 0; }
+.barline { position: absolute; top: 70px; width: 2px; height: 66px; background: var(--staff-ink); }
+.note { position: absolute; }
+.note .head { position: absolute; left: -10px; top: -7px; width: 21px; height: 15px; border-radius: 50%; transform: rotate(-20deg); box-shadow: 0 1px 2px rgba(0,50,80,.45); }
+.note .stem { position: absolute; width: 2px; left: 9px; top: -46px; height: 46px; background: var(--clef); }
+.note .ledger { position: absolute; left: -10px; top: 0; width: 38px; height: 2px; background: var(--staff-ink); }
+.note.filled .head { background: var(--note-aqua); }
+.note.half .head { background: #fff; border: 3px solid #1d82b8; }
+.note.newest.filled .head { background: var(--note-green); }
+.note.newest.half .head { border-color: #3f9a1f; }
+.note.newest .stem { background: #3f9a1f; }
+.playhead {
+  position: absolute; top: 44px; left: 0; width: 5px; height: 118px; border-radius: 3px;
+  background: linear-gradient(90deg, #9cf08a, #3fb52f);
+  box-shadow: 0 0 10px rgba(80,210,60,.9);
+  animation: sweep 10s linear infinite;
+}
+.caption { height: 22px; padding-left: 120px; font-size: 14px; color: var(--muted); }
+
+.score-foot {
+  border-top: 1px solid #b6d3e3;
+  background: linear-gradient(#f2f9fd, #d8eaf5);
+  padding: 20px 32px;
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 20px 36px;
+}
+.play { height: 54px; padding: 0 30px; border-radius: 27px; display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 700; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; }
+.big-num { min-width: 92px; text-align: center; font-size: 38px; font-weight: 300; line-height: 1; }
+.big-num small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 6px; letter-spacing: .08em; }
+.key-value { font-size: 38px; font-weight: 300; line-height: 44px; }
+.key-value small { font-size: 18px; }
+.spacer { flex: 1 1 0; min-width: 0; }
+.exports { display: flex; flex-wrap: wrap; gap: 8px; }
+.export { height: 40px; padding: 0 20px; border-radius: 20px; font-size: 14px; font-weight: 600; }
+
+/* ---------- recorder panel ---------- */
+.recorder { padding: 24px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px 28px; }
+.ring { flex: 0 0 120px; width: 120px; height: 120px; border-radius: 50%; }
+.ring.live { animation: ring 1.4s ease-out infinite; }
+.orb {
+  position: relative; width: 120px; height: 120px; border-radius: 50%;
+  border: 2px solid #fff; padding: 0; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(circle at 50% 85%, #ff7a68 0%, #e0291a 50%, #8d0f05 100%);
+  box-shadow: 0 0 0 2px #9bc3d8, 0 8px 16px rgba(110,15,5,.45), inset 0 -10px 16px rgba(90,10,0,.5);
+  transition: transform 150ms ease;
+}
+.orb:hover { transform: scale(1.04); }
+.orb .gloss { position: absolute; left: 12%; right: 12%; top: 4%; height: 48%; border-radius: 50%; background: linear-gradient(rgba(255,255,255,.9), rgba(255,255,255,.08)); }
+.orb .glyph { position: relative; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(#fff, #f4d4cf); box-shadow: 0 2px 4px rgba(90,10,0,.5); }
+.orb.recording .glyph { width: 34px; height: 34px; border-radius: 6px; }
+.rec-copy { flex: 0 1 300px; min-width: 190px; }
+.rec-title { font-size: 32px; font-weight: 300; line-height: 1.1; text-shadow: 0 1px 0 #fff; }
+.rec-sub { margin-top: 8px; font-size: 15px; line-height: 1.5; color: var(--ink-soft); }
+
+.readout {
+  flex: 0 0 190px; padding: 12px 16px 14px; border-radius: 8px;
+  border: 1px solid #04202f;
+  background: linear-gradient(#0f4a6e 0%, #08293f 100%);
+  box-shadow: inset 0 2px 8px rgba(0,0,0,.65), 0 1px 0 rgba(255,255,255,.8);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.readout-label { font-size: 12px; font-weight: 600; color: #8fd3f5; text-transform: uppercase; letter-spacing: .08em; }
+.readout-note { font-size: 64px; font-weight: 300; line-height: 1; color: #4a7d96; }
+.readout.live .readout-note { color: #aef0ff; text-shadow: 0 0 14px #38d0ff; }
+.tuner { position: relative; height: 14px; width: 150px; }
+.tuner .track { position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: #2b6a8c; }
+.tuner .center { position: absolute; left: 74px; top: 0; width: 2px; height: 14px; background: #8fd3f5; }
+.tuner .marker { position: absolute; top: 2px; left: 70px; width: 10px; height: 10px; border-radius: 50%; background: #4a7d96; transition: left 300ms ease; }
+.readout.live .marker { background: #aef0ff; box-shadow: 0 0 8px #38d0ff; }
+.readout-caption { font-size: 13px; color: #8fd3f5; }
+
+.wave { flex: 1 1 180px; min-width: 0; height: 72px; display: flex; align-items: center; gap: 4px; }
+.wave i { flex: 1 1 0; min-width: 2px; border-radius: 3px; transform-origin: center; background: rgba(255,255,255,.85); height: 4px; }
+.wave.live i { background: linear-gradient(#d6ffa8, #4fb83a); animation: bar 800ms ease-in-out infinite alternate; }
+.wave.done i { background: linear-gradient(#ffffff, #5fb6e0); }
+
+/* ---------- ideas column ---------- */
+.ideas { flex: 1 1 340px; max-width: 440px; min-width: 0; padding: 22px; }
+.ideas h2 { margin: 0; font-size: 32px; font-weight: 300; line-height: 1.1; text-shadow: 0 1px 0 #fff; }
+.ideas p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.idea-list { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+.idea {
+  text-align: left; padding: 14px 16px; min-height: 44px; border-radius: 6px;
+  border: 1px solid #a9c8d9; color: var(--ink);
+  background: linear-gradient(#ffffff, #eef7fc);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 3px rgba(20,80,120,.2);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.idea:hover { border-color: #3b9bd0; }
+.idea.selected { border-color: #4aa6d6; background: linear-gradient(#e4f6ff 0%, #bde5f9 48%, #a4d9f4 52%, #c3ebfb 100%); }
+.mini { position: relative; height: 56px; width: 100%; }
+.mini .l { position: absolute; left: 0; right: 0; height: 1px; background: #9cbccf; }
+.mini .d { position: absolute; width: 10px; height: 8px; border-radius: 50%; background: var(--note-aqua); box-shadow: 0 1px 1px rgba(0,50,80,.4); }
+.idea.selected .mini .d { background: var(--note-green); }
+.idea-title { font-size: 18px; font-weight: 600; line-height: 1.2; }
+.idea-meta { margin-top: 2px; font-size: 13px; color: var(--muted); }
+
+/* ---------- status bar ---------- */
+.statusbar {
+  height: 32px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  font-size: 13px; color: var(--ink-soft);
+  background: linear-gradient(#eaf6fc, #c9e3f1); border-top: 1px solid #8fb6cb;
+}
+.statusbar .left { display: flex; align-items: center; gap: 8px; }
+.led { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #d4ffa8, #3fb52f 70%); box-shadow: 0 0 5px rgba(80,210,60,.8); }
+
+/* ---------- motion ---------- */
+@keyframes bar   { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+@keyframes sweep { from { left: 0; } to { left: 100%; } }
+@keyframes ring  { 0% { box-shadow: 0 0 0 0 rgba(229,59,44,.55); } 100% { box-shadow: 0 0 0 26px rgba(229,59,44,0); } }
+@keyframes drift { from { transform: translateY(0); } to { transform: translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) {
+  .bubble, .ring.live, .wave.live i { animation: none; }
+}
+@media (max-width: 720px) {
+  .page { padding: 16px 12px 40px; }
+  .body { padding: 20px 16px 24px; }
+  .score-body, .score-head, .score-foot { padding-left: 16px; padding-right: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="scenery" aria-hidden="true">
+    <div class="hill left"></div>
+    <div class="hill right"></div>
+    <div class="bubble" style="left:24px;top:140px;width:120px;height:120px"></div>
+    <div class="bubble" style="right:16px;top:80px;width:84px;height:84px;animation-duration:6s"></div>
+    <div class="bubble" style="right:30px;top:520px;width:150px;height:150px;animation-duration:7s"></div>
+    <div class="bubble green" style="left:10px;top:640px;width:64px;height:64px;animation-duration:4.5s"></div>
+  </div>
+
+  <div class="window">
+    <div class="titlebar">
+      <div class="brand">
+        <div class="app-orb"></div>
+        <div class="app-title">TuneScrawl</div>
+      </div>
+      <div class="winbtns">
+        <button class="silver winbtn" aria-label="Minimize"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 8 H8"/></svg></button>
+        <button class="silver winbtn" aria-label="Maximize"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="8" height="8"/></svg></button>
+        <button class="winbtn close" aria-label="Close"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2"><path d="M1.5 1.5 L8.5 8.5 M8.5 1.5 L1.5 8.5"/></svg></button>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="main">
+
+        <section class="score" aria-label="Score">
+          <div class="score-head">
+            <div class="score-title" id="cardTitle">New idea</div>
+            <div class="chip silver" role="status"><span class="rec-dot" id="recDot" hidden></span><span id="status">Ready when you are</span></div>
+          </div>
+          <div class="score-body">
+            <div class="staff" id="staff">
+              <div class="clef" aria-hidden="true">&#x1D11E;</div>
+              <div class="notes" id="notes"></div>
+            </div>
+            <div class="caption" id="caption">Your notes will be written here.</div>
+          </div>
+
+          <div class="score-foot" id="scoreFoot" hidden>
+            <button class="aero play" id="playBtn"><span id="playIcon"></span><span id="playLabel">Play</span></button>
+
+            <div class="field">
+              <div class="field-label">Tempo</div>
+              <div class="stepper">
+                <button class="silver round" id="slower" aria-label="Slower"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8 H13"/></svg></button>
+                <div class="big-num"><span id="bpm">92</span><small>BPM</small></div>
+                <button class="silver round" id="faster" aria-label="Faster"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8 H13 M8 3 V13"/></svg></button>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">Key</div>
+              <div class="key-value">C <small>major</small></div>
+            </div>
+
+            <div class="spacer"></div>
+
+            <div class="field">
+              <div class="field-label">Export</div>
+              <div class="exports">
+                <button class="silver export" data-export="musicxml">MusicXML</button>
+                <button class="silver export" data-export="midi">MIDI</button>
+                <button class="silver export" data-export="pdf">PDF</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-glass recorder" aria-label="Recorder">
+          <div class="ring" id="ring">
+            <button class="orb" id="recBtn" aria-label="Start recording"><span class="gloss"></span><span class="glyph"></span></button>
+          </div>
+          <div class="rec-copy">
+            <div class="rec-title" id="recTitle">Record an idea</div>
+            <div class="rec-sub" id="recSub">Hum, sing, or play one note at a time. There's nothing to set up.</div>
+          </div>
+          <div class="readout" id="readout">
+            <div class="readout-label">Now hearing</div>
+            <div class="readout-note" id="noteName">&mdash;</div>
+            <div class="tuner" aria-hidden="true"><div class="track"></div><div class="center"></div><div class="marker" id="marker"></div></div>
+            <div class="readout-caption" id="readCaption">Waiting for a note</div>
+          </div>
+          <div class="wave" id="wave" aria-hidden="true"></div>
+        </section>
+      </div>
+
+      <aside class="panel-glass ideas" aria-label="Your ideas">
+        <h2>Your ideas</h2>
+        <p>Every idea you record is saved here automatically.</p>
+        <div class="idea-list" id="ideaList"></div>
+      </aside>
+    </div>
+
+    <div class="statusbar">
+      <div class="left"><span class="led"></span><span>Microphone ready</span></div>
+      <div>Every idea is saved automatically</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------
+     DATA
+     melody: s = staff steps above the bottom line (E4); b = beats.
+     HOOK: replace with the notes produced by your pitch detection.
+  ------------------------------------------------------------------- */
+  var MELODY = [
+    { s: 0, b: 1 }, { s: 2, b: 1 }, { s: 3, b: 2 },
+    { s: 2, b: 1 }, { s: 0, b: 1 }, { s: -1, b: 2 },
+    { s: -2, b: 1 }, { s: -1, b: 1 }, { s: 0, b: 1 }, { s: 2, b: 1 },
+    { s: 3, b: 2 }, { s: 2, b: 2 }
+  ];
+  var NAMES = { '-2': 'C4', '-1': 'D4', '0': 'E4', '1': 'F4', '2': 'G4', '3': 'A4', '4': 'B4', '5': 'C5' };
+  var SAVED = [
+    { title: 'Bus stop riff',  meta: '0:09 · 8 notes',  steps: [0, 2, 3, 2, 0, -1, 0, 2] },
+    { title: 'Morning hum',    meta: '0:14 · 12 notes', steps: MELODY.map(function (m) { return m.s; }) },
+    { title: 'Shower chorus',  meta: '0:21 · 19 notes', steps: [2, 3, 4, 3, 2, 0, 2, 3, 5, 4, 3, 2, 0, -1, 0, 2, 3, 2, 0] }
+  ];
+  var TOTAL_BEATS = 16;
+
+  var ICON_PLAY  = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3 L17 10 L5 17 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  var ICON_PAUSE = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><rect x="4" y="3" width="4" height="14" rx="1"/><rect x="12" y="3" width="4" height="14" rx="1"/></svg>';
+
+  /* ------------------------------------------------------------------
+     STATE
+     phase: 'idle' | 'recording' | 'done'
+  ------------------------------------------------------------------- */
+  var state = { phase: 'idle', bpm: 92, tick: 1, playing: false };
+  var timer = null;
+
+  function $(id) { return document.getElementById(id); }
+  var el = {
+    cardTitle: $('cardTitle'), status: $('status'), recDot: $('recDot'),
+    staff: $('staff'), notes: $('notes'), caption: $('caption'),
+    scoreFoot: $('scoreFoot'), playBtn: $('playBtn'), playIcon: $('playIcon'), playLabel: $('playLabel'),
+    bpm: $('bpm'), slower: $('slower'), faster: $('faster'),
+    ring: $('ring'), recBtn: $('recBtn'), recTitle: $('recTitle'), recSub: $('recSub'),
+    readout: $('readout'), noteName: $('noteName'), marker: $('marker'), readCaption: $('readCaption'),
+    wave: $('wave'), ideaList: $('ideaList')
+  };
+
+  /* ---------- static pieces built once ---------- */
+  [70, 86, 102, 118, 134].forEach(function (top) {
+    var line = document.createElement('div');
+    line.className = 'staff-line';
+    line.style.top = top + 'px';
+    el.staff.insertBefore(line, el.staff.firstChild);
+  });
+
+  var WAVE_COUNT = 48;
+  var waveBars = [];
+  var waveHeights = [];
+  for (var i = 0; i < WAVE_COUNT; i++) {
+    var bar = document.createElement('i');
+    bar.style.animationDelay = ((i % 7) * 90) + 'ms';
+    el.wave.appendChild(bar);
+    waveBars.push(bar);
+    waveHeights.push(6 + Math.round(Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23)) * 58));
+  }
+
+  /* ---------- helpers ---------- */
+  function place() {
+    var beat = 0;
+    return MELODY.map(function (m) {
+      var start = beat;
+      beat += m.b;
+      return { s: m.s, b: m.b, start: start };
+    });
+  }
+  var PLACED = place();
+
+  function visibleNotes() {
+    if (state.phase === 'idle') return [];
+    if (state.phase === 'recording') return PLACED.slice(0, Math.min(state.tick, PLACED.length));
+    return PLACED;
+  }
+
+  function renderNotes() {
+    var shown = visibleNotes();
+    var recording = state.phase === 'recording';
+    var html = '';
+
+    var bars = state.phase === 'idle' ? [] : [4, 8, 12].filter(function (b) { return !recording || b <= 4; });
+    bars.forEach(function (b) {
+      html += '<div class="barline" style="left:' + ((b / TOTAL_BEATS) * 100 - 0.8).toFixed(2) + '%"></div>';
+    });
+    if (state.phase === 'done') html += '<div class="barline" style="left:calc(100% - 3px)"></div>';
+
+    shown.forEach(function (n, i) {
+      var pct = ((n.start + 0.4) / TOTAL_BEATS) * 100;
+      var y = 134 - n.s * 8;
+      var cls = 'note ' + (n.b === 2 ? 'half' : 'filled') + (recording && i === shown.length - 1 ? ' newest' : '');
+      html += '<div class="' + cls + '" style="left:' + pct.toFixed(2) + '%;top:' + y + 'px">' +
+              '<div class="head"></div><div class="stem"></div>' +
+              (n.s <= -2 ? '<div class="ledger"></div>' : '') +
+              '</div>';
+    });
+
+    var dur = (TOTAL_BEATS / (state.bpm / 60)).toFixed(1);
+    html += '<div class="playhead" id="playhead" style="animation-duration:' + dur + 's"' + (state.playing ? '' : ' hidden') + '></div>';
+    el.notes.innerHTML = html;
+  }
+
+  function renderIdeas() {
+    var list = SAVED.slice();
+    if (state.phase === 'done') {
+      list.unshift({ title: 'Untitled idea', meta: 'Just now · 12 notes', steps: MELODY.map(function (m) { return m.s; }), selected: true });
+    }
+    el.ideaList.innerHTML = list.map(function (it) {
+      var lines = [8, 16, 24, 32, 40].map(function (t) { return '<div class="l" style="top:' + t + 'px"></div>'; }).join('');
+      var dots = it.steps.map(function (s, i) {
+        return '<div class="d" style="left:calc(' + (((i + 0.5) / it.steps.length) * 100).toFixed(1) + '% - 5px);top:' + (36 - s * 4) + 'px"></div>';
+      }).join('');
+      return '<button class="idea' + (it.selected ? ' selected' : '') + '">' +
+             '<div class="mini">' + lines + dots + '</div>' +
+             '<div><div class="idea-title">' + it.title + '</div><div class="idea-meta">' + it.meta + '</div></div>' +
+             '</button>';
+    }).join('');
+  }
+
+  function renderReadout() {
+    var recording = state.phase === 'recording';
+    var shown = visibleNotes();
+    var last = shown.length ? shown[shown.length - 1] : null;
+    var cents = ((state.tick * 37) % 31) - 15;
+
+    el.readout.classList.toggle('live', recording);
+    el.noteName.textContent = recording && last ? NAMES[String(last.s)] : '—';
+    el.marker.style.left = (recording ? 70 + cents * 2.4 : 70).toFixed(1) + 'px';
+
+    var caption = 'Waiting for a note';
+    if (state.phase === 'done') caption = 'Recording finished';
+    if (recording) {
+      caption = Math.abs(cents) <= 3 ? 'In tune' : (cents > 0 ? '+' + cents + '¢ sharp' : '−' + Math.abs(cents) + '¢ flat');
+    }
+    el.readCaption.textContent = caption;
+  }
+
+  function renderWave() {
+    var recording = state.phase === 'recording';
+    el.wave.className = 'wave' + (recording ? ' live' : (state.phase === 'done' ? ' done' : ''));
+    waveBars.forEach(function (bar, i) {
+      bar.style.height = (state.phase === 'idle' ? 4 : waveHeights[i]) + 'px';
+    });
+  }
+
+  function render() {
+    var p = state.phase;
+    var recording = p === 'recording';
+
+    el.cardTitle.textContent = p === 'done' ? 'Untitled idea' : 'New idea';
+    el.status.textContent = p === 'idle' ? 'Ready when you are' : (recording ? 'Listening' : '12 notes · 0:14');
+    el.recDot.hidden = !recording;
+
+    el.caption.hidden = p === 'done';
+    el.caption.textContent = p === 'recording' ? 'Writing notes as you go. One note at a time works best.' : 'Your notes will be written here.';
+
+    el.scoreFoot.hidden = p !== 'done';
+    el.bpm.textContent = state.bpm;
+    el.playIcon.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
+    el.playLabel.textContent = state.playing ? 'Pause' : 'Play';
+
+    el.ring.classList.toggle('live', recording);
+    el.recBtn.classList.toggle('recording', recording);
+    el.recBtn.setAttribute('aria-label', recording ? 'Stop recording' : (p === 'done' ? 'Record another idea' : 'Start recording'));
+    el.recTitle.textContent = p === 'idle' ? 'Record an idea' : (recording ? 'Recording' : 'Record another');
+    el.recSub.textContent = recording
+      ? 'Tap to stop when you\'re done.'
+      : 'Hum, sing, or play one note at a time. There\'s nothing to set up.';
+
+    renderNotes();
+    renderIdeas();
+    renderReadout();
+    renderWave();
+  }
+
+  /* ------------------------------------------------------------------
+     ACTIONS
+     HOOK: startRecording / stopRecording are where you attach the real
+     microphone capture, pitch detection and notation engine. Here, a
+     timer reveals one note of the sample melody every 700 ms.
+  ------------------------------------------------------------------- */
+  function startRecording() {
+    clearInterval(timer);
+    state.phase = 'recording';
+    state.playing = false;
+    state.tick = 1;
+    timer = setInterval(function () {
+      state.tick = Math.min(PLACED.length, state.tick + 1);
+      renderNotes();
+      renderReadout();
+    }, 700);
+    render();
+  }
+
+  function stopRecording() {
+    clearInterval(timer);
+    state.phase = 'done';
+    state.playing = false;
+    render();
+  }
+
+  el.recBtn.addEventListener('click', function () {
+    if (state.phase === 'recording') stopRecording(); else startRecording();
+  });
+
+  /* HOOK: start and stop real audio playback of the notes here. */
+  el.playBtn.addEventListener('click', function () {
+    state.playing = !state.playing;
+    el.playIcon.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
+    el.playLabel.textContent = state.playing ? 'Pause' : 'Play';
+    var ph = document.getElementById('playhead');
+    if (ph) ph.hidden = !state.playing;
+  });
+
+  function setTempo(delta) {
+    state.bpm = Math.max(60, Math.min(140, state.bpm + delta));
+    el.bpm.textContent = state.bpm;
+    var ph = document.getElementById('playhead');
+    if (ph) ph.style.animationDuration = (TOTAL_BEATS / (state.bpm / 60)).toFixed(1) + 's';
+  }
+  el.slower.addEventListener('click', function () { setTempo(-4); });
+  el.faster.addEventListener('click', function () { setTempo(4); });
+
+  /* HOOK: wire the export buttons to your MusicXML / MIDI / PDF writers. */
+  document.querySelectorAll('[data-export]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      console.log('Export requested:', btn.getAttribute('data-export'));
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
