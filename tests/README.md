@@ -15,6 +15,44 @@ The test generates its audio in code: the same melody played on a plucked,
 piano-like tone and sung with vibrato, drift and breath noise. It needs no
 microphone, no recordings and no internet.
 
+## Story 4: break the result into small, low-effort next steps
+
+| File | What it is | Live copy |
+|---|---|---|
+| [story4_steps_test.dart](story4_steps_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story4_steps_test.dart` |
+
+**Learn it in steps** splits a tune into steps of 2 bars. Each step shows only its
+own bars, one instruction, **Play this part**, and **I've got it**, which ticks the
+step and moves on to the next one. Progress is saved with the tune, so reopening it
+later, even after a restart, lands on the same step.
+
+| Criterion | Tests |
+|---|---|
+| View as short segments | An 8-bar tune shows one 2-bar step; **Show whole tune** brings back all 8 bars |
+| One clear next step per segment | A step names its bars and gives one instruction; **Play this part** plays only those bars, from their start |
+| Done, then the next surfaces | **I've got it** ticks the step and shows the next one; finishing every step says so and offers **Start over** |
+| *(Negative)* Resume after days away | After a restart, the tune reopens at the step left off on, with earlier steps still ticked |
+
+## Story 5: never lose an idea to an interruption
+
+| File | What it is | Live copy |
+|---|---|---|
+| [story5_drafts_test.dart](story5_drafts_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story5_drafts_test.dart` |
+
+While you record, the take is saved to this browser as a draft. That happens once a
+second, and again the moment the tab is hidden or closed. On the next launch, a
+leftover draft is transcribed and saved as an idea marked **Interrupted**. You can
+**Keep recording** to carry on, or **Keep as it is**. In these tests, an
+interruption is a new app started over the same stores while the old one was still
+recording.
+
+| Criterion | Tests |
+|---|---|
+| Saved as a draft with no action | The take is saved every second; hiding the app saves every frame heard so far |
+| Draft visible and resumable | It comes back marked Interrupted, in the list and on the idea; **Keep recording** adds to it and clears the mark; a take being added to an idea comes back on that idea; a take cut off before any notes says there was nothing to keep |
+| A finished session persists | After stop, no draft is left, and a restart shows the idea unchanged |
+| *(Negative)* Auto-save fails | A warning appears while recording; on reopening, the app says the idea was lost, or that saving stopped part-way and only the start was kept |
+
 ## CRUD: create, read, update and delete a tune
 
 [crud_test.dart](crud_test.dart) is a copy of

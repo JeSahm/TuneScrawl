@@ -1,4 +1,5 @@
 import '../transcription/transcriber.dart';
+import 'practice.dart';
 import 'tune.dart';
 
 /// Edits to a tune's notation. Every edit returns a new [Tune]; the original
@@ -12,14 +13,15 @@ class TuneEdits {
   }
 
   /// Adds a new take after the existing music, in new bars. The tune keeps
-  /// its own tempo and clef.
+  /// its own tempo and clef. Finishing a take this way means an interrupted
+  /// idea has been picked up again, so it is no longer marked as one.
   static Tune appendTake(Tune t, Score take) {
     final offset = _wholeBars(t.score.totalUnits);
     final events = [
       ...t.score.events,
       for (final e in take.events) _move(e, e.at + offset),
     ];
-    return t.copyWith(score: _rebuild(t.score, events));
+    return t.copyWith(score: _rebuild(t.score, events), interrupted: false);
   }
 
   /// Sets the pitch of one heard note (counting from 0, as in [Score.pitches]).
@@ -59,7 +61,14 @@ class TuneEdits {
       final ok = next != null && next.isNote && next.midi == e.midi && next.at == e.at + e.units;
       if (!ok) events[i] = _withTie(e, false);
     }
-    return t.copyWith(score: _rebuild(t.score, events));
+    // Steps after the removed bar now hold different music, so only the
+    // learning progress before it still counts.
+    final kept = barIndex ~/ Practice.barsPerStep;
+    return t.copyWith(
+      score: _rebuild(t.score, events),
+      stepsDone: {for (final s in t.stepsDone) if (s < kept) s},
+      step: t.step < kept ? t.step : kept,
+    );
   }
 
   static int barCount(Score s) => (s.totalUnits / bar).ceil();

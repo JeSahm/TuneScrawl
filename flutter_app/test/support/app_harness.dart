@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tunescrawl/audio/recorder.dart';
+import 'package:tunescrawl/library/draft_store.dart';
 import 'package:tunescrawl/library/tune_store.dart';
 import 'package:tunescrawl/main.dart';
 import 'package:tunescrawl/transcription/pitch_frame.dart';
@@ -46,14 +47,17 @@ class TakesRecorder implements Recorder {
 /// Everything one run of the app talks to. Pumping a new [AppHarness] over
 /// the same [store] is a restart: a fresh app reading what was saved.
 class AppHarness {
-  AppHarness(this.tester, {List<List<PitchFrame>> takes = const [], MemoryTuneStore? store, MicException? micError})
+  AppHarness(this.tester,
+      {List<List<PitchFrame>> takes = const [], MemoryTuneStore? store, MemoryDraftStore? drafts, MicException? micError})
       : recorder = TakesRecorder(takes, error: micError),
         store = store ?? MemoryTuneStore(),
+        drafts = drafts ?? MemoryDraftStore(),
         player = FakePlayer();
 
   final WidgetTester tester;
   final TakesRecorder recorder;
   final MemoryTuneStore store;
+  final MemoryDraftStore drafts;
   final FakePlayer player;
 
   static final transcriber = Transcriber();
@@ -67,6 +71,7 @@ class AppHarness {
       recorder: recorder,
       transcriber: transcriber,
       store: store,
+      drafts: drafts,
       player: player,
       now: () => fixedNow,
     ));

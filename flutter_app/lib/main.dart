@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'audio/note_player.dart';
 import 'audio/recorder.dart';
+import 'library/draft_store.dart';
 import 'library/tune_store.dart';
 import 'transcription/transcriber.dart';
 import 'ui/home_screen.dart';
@@ -13,6 +14,7 @@ void main() {
     recorder: Recorder.microphone(transcriber),
     transcriber: transcriber,
     store: TuneStore.device(),
+    drafts: DraftStore.device(),
     player: NotePlayer.device(),
   ));
 }
@@ -23,6 +25,7 @@ class TuneScrawlApp extends StatelessWidget {
     required this.recorder,
     required this.transcriber,
     required this.store,
+    required this.drafts,
     required this.player,
     this.now = DateTime.now,
   });
@@ -30,6 +33,7 @@ class TuneScrawlApp extends StatelessWidget {
   final Recorder recorder;
   final Transcriber transcriber;
   final TuneStore store;
+  final DraftStore drafts;
   final NotePlayer player;
   final DateTime Function() now;
 
@@ -40,7 +44,7 @@ class TuneScrawlApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: Palette.light.toTheme(Brightness.light),
       darkTheme: Palette.dark.toTheme(Brightness.dark),
-      home: HomeScreen(recorder: recorder, transcriber: transcriber, store: store, player: player, now: now),
+      home: HomeScreen(recorder: recorder, transcriber: transcriber, store: store, drafts: drafts, player: player, now: now),
     );
   }
 }

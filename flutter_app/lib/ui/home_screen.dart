@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../audio/note_player.dart';
 import '../audio/playback_plan.dart';
 import '../audio/recorder.dart';
+import '../library/draft_store.dart';
+import '../library/practice.dart';
 import '../library/tune.dart';
 import '../library/tune_edits.dart';
 import '../library/tune_store.dart';
@@ -13,6 +15,7 @@ import '../transcription/transcriber.dart';
 import 'edit_panel.dart';
 import 'palette.dart';
 import 'staff_painter.dart';
+import 'steps_panel.dart';
 
 /// Messages shown instead of notation when a take can't be trusted.
 /// Story 3's negative case: say so plainly and ask for one clear source.
@@ -44,16 +47,38 @@ const String notSavedMessage =
 const String unreadableLibraryMessage =
     'Your saved ideas couldn’t be read, so the list is empty. Nothing has been deleted.';
 
-enum _Notice { none, unreliable, micError, notSaved, unreadableLibrary }
+// Story 5: never lose an idea to an interruption.
+const String draftFailingMessage =
+    'Your browser is refusing to save this recording as you go. Keep TuneScrawl open until you '
+    'press stop, or the idea will be lost.';
+
+String recoveredMessage(String name, Draft d) =>
+    '“$name” was still recording when TuneScrawl closed, so it was kept as a draft. It’s marked '
+    'Interrupted in your ideas. Press Keep recording to carry on, or Keep as it is if it’s finished.'
+    '${d.saveFailed ? ' Saving stopped after ${_clock(d.seconds)}, so anything after that was lost.' : ''}';
+
+String lostDraftMessage(Draft d) =>
+    'Your recording from ${Tune.timeLabel(d.startedAt)} was interrupted, and your browser refused to '
+    'save it, so it was lost. Free up space or leave private browsing before you record again.';
+
+String emptyDraftMessage(Draft d) =>
+    'Your recording from ${Tune.timeLabel(d.startedAt)} was interrupted before any notes could be '
+    'written, so there was nothing to keep.';
+
+String _clock(double s) => '${s ~/ 60}:${(s % 60).floor().toString().padLeft(2, '0')}';
+
+enum _Notice { none, unreliable, micError, notSaved, unreadableLibrary, draftFailing, recovered, lostDraft, emptyDraft }
 
 /// The app's one screen: your ideas, the current idea, and the record button.
-/// Ideas are saved on this device the moment they're written down.
+/// Ideas are saved on this device the moment they're written down, and a
+/// recording is saved as a draft while it's still going.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.recorder,
     required this.transcriber,
     required this.store,
+    required this.drafts,
     required this.player,
     this.now = DateTime.now,
   });
@@ -61,6 +86,7 @@ class HomeScreen extends StatefulWidget {
   final Recorder recorder;
   final Transcriber transcriber;
   final TuneStore store;
+  final DraftStore drafts;
   final NotePlayer player;
   final DateTime Function() now;
 
@@ -81,19 +107,33 @@ class _HomeScreenState extends State<HomeScreen> {
   _Notice _notice = _Notice.none;
   String _message = '';
 
+  DateTime? _draftStarted;
+  bool _draftFailing = false;
+
   StreamSubscription<int>? _playing;
   int? _playingEvent;
   bool _editing = false;
   int? _selected;
 
+  /// Showing the tune as steps (Story 4), and whether it opened at a step
+  /// left unfinished last time.
+  bool _stepping = false;
+  bool _resumed = false;
+
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus) _rename(_name.text);
+    });
+    // The tab being hidden or closed is the interruption most likely to
+    // lose a take, so save everything heard so far right then.
+    _lifecycle = AppLifecycleListener(onStateChange: (s) {
+      if (s != AppLifecycleState.resumed) _saveDraft();
     });
     _load();
   }
@@ -105,6 +145,38 @@ class _HomeScreenState extends State<HomeScreen> {
     } on StoreException {
       if (mounted) setState(() => _show(_Notice.unreadableLibrary, unreadableLibraryMessage));
     }
+    if (mounted) await _recover();
+  }
+
+  /// A draft left by a recording that never reached stop becomes an idea
+  /// marked Interrupted, or a clear note of what couldn't be kept.
+  Future<void> _recover() async {
+    final d = widget.drafts.load();
+    if (d == null) return;
+    final result = d.frames.isEmpty ? null : widget.transcriber.fromFrames(d.frames);
+    if (result is! Transcribed) {
+      widget.drafts.clear();
+      setState(() => d.saveFailed
+          ? _show(_Notice.lostDraft, lostDraftMessage(d))
+          : _show(_Notice.emptyDraft, emptyDraftMessage(d)));
+      return;
+    }
+    final target = _tunes.where((t) => t.id == d.appendTo).firstOrNull;
+    final t = target != null
+        ? TuneEdits.appendTake(target, result.score).copyWith(interrupted: true)
+        : Tune(
+            id: '${d.startedAt.microsecondsSinceEpoch}-recovered',
+            name: Tune.defaultName(d.startedAt),
+            createdAt: d.startedAt,
+            score: result.score,
+            interrupted: true,
+          );
+    // If the idea can't be saved either, keep the draft for the next launch.
+    if (await _commit(t)) {
+      widget.drafts.clear();
+      setState(() => _show(_Notice.recovered, recoveredMessage(t.name, d)));
+    }
+    _name.text = t.name;
   }
 
   void _show(_Notice n, String message) {
@@ -114,8 +186,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ---- Saving -------------------------------------------------------------
 
-  /// Puts [t] on screen and in the list, then saves it.
-  Future<void> _commit(Tune t) async {
+  /// Puts [t] on screen and in the list, then saves it. False if it
+  /// couldn't be saved.
+  Future<bool> _commit(Tune t) async {
     setState(() {
       _current = t;
       _tunes = [t, ..._tunes.where((x) => x.id != t.id)]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -123,8 +196,35 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await widget.store.save(t);
       if (mounted && _notice == _Notice.notSaved) setState(() => _show(_Notice.none, ''));
+      return true;
     } on StoreException {
       if (mounted) setState(() => _show(_Notice.notSaved, notSavedMessage));
+      return false;
+    }
+  }
+
+  /// Saves the take so far as a draft. Called every second while recording
+  /// and whenever the app is hidden.
+  void _saveDraft() {
+    final started = _draftStarted;
+    if (!_recording || started == null) return;
+    final d = Draft(startedAt: started, appendTo: _appending ? _current?.id : null, frames: List.of(_frames));
+    try {
+      widget.drafts.save(d);
+      if (_draftFailing && mounted) {
+        setState(() {
+          _draftFailing = false;
+          if (_notice == _Notice.draftFailing) _show(_Notice.none, '');
+        });
+      }
+    } on StoreException {
+      widget.drafts.markFailed(d);
+      if (!_draftFailing && mounted) {
+        setState(() {
+          _draftFailing = true;
+          _show(_Notice.draftFailing, draftFailingMessage);
+        });
+      }
     }
   }
 
@@ -138,14 +238,23 @@ class _HomeScreenState extends State<HomeScreen> {
       _appending = append && _current != null;
       if (!_appending) _current = null;
       _editing = false;
+      _stepping = false;
       _selected = null;
       _elapsed = 0;
+      _draftStarted = widget.now();
+      _draftFailing = false;
       _show(_Notice.none, '');
     });
+    // Saved straight away, so even a take cut off in its first second is
+    // known about on the next launch.
+    _saveDraft();
     _sub = widget.recorder.start().listen(
       (f) {
         _frames.add(f);
-        if (f.t.floor() != _elapsed.floor()) setState(() => _elapsed = f.t);
+        if (f.t.floor() != _elapsed.floor()) {
+          setState(() => _elapsed = f.t);
+          _saveDraft();
+        }
         _elapsed = f.t;
       },
       onError: (Object e) {
@@ -172,19 +281,23 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     switch (result) {
       case Transcribed(:final score):
+        final bool saved;
         if (appendTo != null) {
-          await _commit(TuneEdits.appendTake(appendTo, score));
+          saved = await _commit(TuneEdits.appendTake(appendTo, score));
         } else {
           final now = widget.now();
-          await _commit(Tune(
+          saved = await _commit(Tune(
             id: '${now.microsecondsSinceEpoch}-${_tunes.length}',
             name: Tune.defaultName(now),
             createdAt: now,
             score: score,
           ));
         }
+        // Until the idea itself is saved, the draft is the only copy.
+        if (saved) widget.drafts.clear();
         _name.text = _current!.name;
       case Unreliable(:final reason):
+        widget.drafts.clear();
         setState(() => _show(_Notice.unreliable, unreliableMessages[reason]!));
     }
   }
@@ -198,17 +311,29 @@ class _HomeScreenState extends State<HomeScreen> {
       _current = t;
       _editing = false;
       _selected = null;
-      if (_notice == _Notice.unreliable || _notice == _Notice.micError) _show(_Notice.none, '');
+      // A tune part-way through its steps opens at the step left off on.
+      _stepping = Practice.inProgress(t);
+      _resumed = _stepping;
+      if (const [_Notice.unreliable, _Notice.micError, _Notice.recovered, _Notice.emptyDraft].contains(_notice)) {
+        _show(_Notice.none, '');
+      }
     });
     _name.text = t.name;
   }
 
+  /// What's on the staff: the whole tune, or just the current step.
+  Score? get _shownScore {
+    final t = _current;
+    if (t == null) return null;
+    return _stepping ? Practice.slice(t.score, Practice.current(t)) : t.score;
+  }
+
   Future<void> _togglePlayback() async {
     if (_playing != null) return _stopPlayback();
-    final t = _current;
-    if (t == null) return;
+    final s = _shownScore;
+    if (s == null) return;
     setState(() => _playingEvent = null);
-    _playing = widget.player.play(PlaybackPlan.of(t.score)).listen(
+    _playing = widget.player.play(PlaybackPlan.of(s)).listen(
           (i) => setState(() => _playingEvent = i),
           onDone: () {
             if (mounted) {
@@ -229,6 +354,28 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(p.cancel());
     await widget.player.stop();
     if (mounted) setState(() => _playingEvent = null);
+  }
+
+  // ---- Learning in steps --------------------------------------------------
+
+  /// Saves a change to the tune's step progress, with playback stopped
+  /// since the staff is about to show a different part.
+  Future<void> _practice(Tune Function(Tune) change) async {
+    final t = _current;
+    if (t == null) return;
+    await _stopPlayback();
+    setState(() => _resumed = false);
+    await _commit(change(t));
+  }
+
+  void _toggleSteps() {
+    unawaited(_stopPlayback());
+    setState(() {
+      _stepping = !_stepping;
+      _resumed = false;
+      _editing = false;
+      _selected = null;
+    });
   }
 
   // ---- Updating -----------------------------------------------------------
@@ -289,14 +436,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _sub?.cancel();
     _playing?.cancel();
     _name.dispose();
     _nameFocus.dispose();
     super.dispose();
   }
-
-  static String _clock(double s) => '${s ~/ 60}:${(s % 60).floor().toString().padLeft(2, '0')}';
 
   // ---- Layout -------------------------------------------------------------
 
@@ -373,10 +519,13 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 4),
         Text('${s!.noteCount} notes, about ${s.bpm} beats a minute', style: text.bodyMedium?.copyWith(color: c.inkSoft)),
+        if (t.interrupted)
+          Text('Interrupted: recovered from a recording that didn’t reach stop.',
+              key: const Key('interrupted-label'), style: text.bodyMedium?.copyWith(color: c.record)),
       ],
       const SizedBox(height: 20),
       _Sheet(
-        score: showTune ? s : null,
+        score: showTune ? _shownScore : null,
         listening: _recording,
         highlight: _playingEvent ?? (_editing && _selected != null && s != null ? EditPanel.notesOf(s)[_selected!].event : null),
       ),
@@ -388,6 +537,10 @@ class _HomeScreenState extends State<HomeScreen> {
             _Notice.micError => 'Microphone problem',
             _Notice.notSaved => 'Not saved',
             _Notice.unreadableLibrary => 'Saved ideas couldn’t be read',
+            _Notice.draftFailing => 'Draft not saving',
+            _Notice.recovered => 'Recovered an interrupted recording',
+            _Notice.lostDraft => 'Idea not saved',
+            _Notice.emptyDraft => 'Nothing to recover',
             _Notice.none => '',
           },
           message: _message,
@@ -412,7 +565,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 Text(
                   _recording
-                      ? 'Press stop when you’re done to see the notes.'
+                      ? '${_draftFailing ? '' : 'Saved as you go. '}Press stop when you’re done to see the notes.'
                       : 'Hum, sing, or play one note at a time. There’s nothing to set up.',
                   style: text.bodyMedium?.copyWith(color: c.inkSoft),
                 ),
@@ -427,27 +580,55 @@ class _HomeScreenState extends State<HomeScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            if (!_stepping)
+              OutlinedButton(
+                key: const Key('play'),
+                onPressed: _togglePlayback,
+                child: Text(_playing != null ? 'Stop' : 'Play notes'),
+              ),
             OutlinedButton(
-              key: const Key('play'),
-              onPressed: _togglePlayback,
-              child: Text(_playing != null ? 'Stop' : 'Play notes'),
+              key: const Key('steps'),
+              onPressed: _toggleSteps,
+              child: Text(_stepping ? 'Show whole tune' : 'Learn it in steps'),
             ),
             OutlinedButton(
               key: const Key('add-more'),
               onPressed: () => _start(append: true),
-              child: const Text('Add to this tune'),
+              child: Text(t.interrupted ? 'Keep recording' : 'Add to this tune'),
             ),
+            if (t.interrupted)
+              OutlinedButton(
+                key: const Key('keep-as-is'),
+                onPressed: () => _commit(t.copyWith(interrupted: false)),
+                child: const Text('Keep as it is'),
+              ),
             OutlinedButton(
               key: const Key('edit'),
-              onPressed: () => setState(() {
-                _editing = !_editing;
-                _selected = null;
-              }),
+              onPressed: () {
+                unawaited(_stopPlayback());
+                setState(() {
+                  _editing = !_editing;
+                  _stepping = false;
+                  _selected = null;
+                });
+              },
               child: Text(_editing ? 'Done editing' : 'Edit notes'),
             ),
             TextButton(key: const Key('delete-tune'), onPressed: _deleteTune, child: const Text('Delete idea')),
           ],
         ),
+        if (_stepping) ...[
+          const SizedBox(height: 16),
+          StepsPanel(
+            tune: t,
+            playing: _playing != null,
+            resumed: _resumed,
+            onPlay: _togglePlayback,
+            onDone: () => _practice((t) => Practice.markDone(t, Practice.current(t))),
+            onGoTo: (i) => _practice((t) => Practice.goTo(t, i)),
+            onRestart: () => _practice(Practice.restart),
+          ),
+        ],
         if (_editing) ...[
           const SizedBox(height: 16),
           EditPanel(
@@ -520,7 +701,12 @@ class _Library extends StatelessWidget {
 
   static String _bars(Tune t) {
     final n = TuneEdits.barCount(t.score);
-    return n == 1 ? '1 bar' : '$n bars';
+    final steps = Practice.stepCount(t.score);
+    return [
+      n == 1 ? '1 bar' : '$n bars',
+      if (t.stepsDone.isNotEmpty) '${t.stepsDone.length} of $steps steps learned',
+      if (t.interrupted) 'Interrupted',
+    ].join(' · ');
   }
 }
 
