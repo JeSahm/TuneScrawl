@@ -457,26 +457,31 @@ class _RecordOrbState extends State<RecordOrb> with SingleTickerProviderStateMix
           child: AnimatedScale(
             scale: _hover ? 1.04 : 1,
             duration: const Duration(milliseconds: 150),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                key: const Key('record-button'),
-                customBorder: const CircleBorder(),
-                onTap: widget.onPressed,
-                child: Ink(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                    gradient: const RadialGradient(
-                      center: Alignment(0, 0.7),
-                      colors: [Color(0xFFFF7A68), Color(0xFFE0291A), Color(0xFF8D0F05)],
-                      stops: [0, 0.5, 1],
-                    ),
-                    boxShadow: const [
-                      BoxShadow(color: Color(0xFF9BC3D8), spreadRadius: 2),
-                      BoxShadow(color: Color(0x736E0F05), blurRadius: 16, offset: Offset(0, 8)),
-                    ],
-                  ),
+            // The orb is painted by a DecoratedBox outside the Material, not by
+            // Ink on it: Ink is clipped to the Material's square bounds, which
+            // cut the soft shadow off into a visible box around the orb.
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+                gradient: const RadialGradient(
+                  center: Alignment(0, 0.7),
+                  colors: [Color(0xFFFF7A68), Color(0xFFE0291A), Color(0xFF8D0F05)],
+                  stops: [0, 0.5, 1],
+                ),
+                boxShadow: const [
+                  BoxShadow(color: Color(0xFF9BC3D8), spreadRadius: 2),
+                  BoxShadow(color: Color(0x736E0F05), blurRadius: 16, offset: Offset(0, 8)),
+                ],
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const Key('record-button'),
+                  customBorder: const CircleBorder(),
+                  onTap: widget.onPressed,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
