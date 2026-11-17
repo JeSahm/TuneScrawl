@@ -41,21 +41,34 @@ class PitchDetector {
     final cmnd = Float64List(maxLag + 2);
     cmnd[0] = 1;
     var running = 0.0;
-    for (var lag = 1; lag <= maxLag + 1; lag++) {
-      var s = 0.0;
-      for (var j = 0; j < window; j++) {
-        final x = buf[j] - buf[j + lag];
-        s += x * x;
+    var filled = 0;
+
+    /// Fills [cmnd] up to and including [lag]. Each lag needs the running
+    /// sum of every lag before it, so they are filled strictly in order.
+    void fillTo(int lag) {
+      for (; filled < lag; filled++) {
+        final l = filled + 1;
+        var s = 0.0;
+        for (var j = 0; j < window; j++) {
+          final x = buf[j] - buf[j + l];
+          s += x * x;
+        }
+        running += s;
+        cmnd[l] = running > 0 ? (s * l) / running : 1;
       }
-      running += s;
-      cmnd[lag] = running > 0 ? (s * lag) / running : 1;
     }
 
+    // The first dip below [threshold] is the period, so lags are only
+    // computed as far as needed: up to the bottom of that dip, plus one for
+    // the interpolation below. For a mid-range note that's a fraction of
+    // them; the result is identical to computing them all.
     var tau = -1;
     for (var lag = minLag; lag <= maxLag; lag++) {
+      fillTo(lag + 1);
       if (cmnd[lag] < threshold) {
         while (lag + 1 <= maxLag && cmnd[lag + 1] < cmnd[lag]) {
           lag++;
+          fillTo(lag + 1);
         }
         tau = lag;
         break;
