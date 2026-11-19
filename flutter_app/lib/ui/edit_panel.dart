@@ -72,7 +72,7 @@ class EditPanel extends StatelessWidget {
                         for (final n in notes.where((n) => n.bar == b))
                           ChoiceChip(
                             key: Key('note-${n.note}'),
-                            label: Text(StaffPainter.noteName(pitches[n.note])),
+                            label: Text(StaffPainter.noteName(pitches[n.note], score.fifths)),
                             tooltip: 'Note ${n.note + 1}',
                             selected: sel == n.note,
                             onSelected: (on) => onSelect(on ? n.note : null),
@@ -94,7 +94,7 @@ class EditPanel extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                Text('Note ${sel + 1}: ${StaffPainter.noteName(pitches[sel])}',
+                Text('Note ${sel + 1}: ${StaffPainter.noteName(pitches[sel], score.fifths)}',
                     style: text.titleSmall?.copyWith(color: c.ink)),
                 const SizedBox(width: 16),
                 OutlinedButton(key: const Key('raise'), onPressed: () => onShift(1), child: const Text('Raise')),

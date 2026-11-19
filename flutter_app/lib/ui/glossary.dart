@@ -27,7 +27,14 @@ class Glossary {
     'final barline': 'A thin line and a thick one together: the end of the music.',
     'sharp': 'The # sign. It raises the note just after it by the smallest step, like moving from a '
         'white piano key to the black key just above it.',
-    'note name': 'The note’s letter, A to G. The letters repeat as notes get higher, and a # means sharp.',
+    'flat': 'The sign like a small b. It lowers the note just after it by the smallest step, like moving from a '
+        'white piano key to the black key just below it.',
+    'natural': 'The sign like a square with two tails. It cancels a sharp or flat, so the note goes back to its plain letter.',
+    'key signature': 'The sharps or flats written once, just after the clef. They apply to every note '
+        'on that letter, in every bar, so they don’t need writing again each time. Changing it '
+        'changes how the notes are written, not how they sound.',
+    'note name': 'The note’s letter, A to G. The letters repeat as notes get higher. A # after it '
+        'means sharp and a b means flat.',
     'whole note': 'An open oval with no stem: hold it for four beats, a whole bar.',
     'half note': 'An open oval with a stem: hold it for two beats.',
     'dotted half note': 'An open oval with a stem and a dot: hold it for three beats. A dot adds half again.',

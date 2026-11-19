@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../audio/playback_plan.dart';
+import '../transcription/transcriber.dart';
 import 'music_xml.dart';
 import 'tune.dart';
 
@@ -20,6 +21,10 @@ class MidiFile {
       ..add((0, [0xFF, 0x03, ..._vlq(name.length), ...name]))
       ..add((0, [0xFF, 0x58, 0x04, 4, 2, 24, 8])) // 4/4
       ..add((0, [0xFF, 0x51, 0x03, ..._be((60000000 / s.bpm).round(), 3)]))
+      // Key signature: sharps (or flats, below 0) and whether the tune sounds minor.
+      ..addAll([
+        if (s.fifths != 0) (0, [0xFF, 0x59, 0x02, s.fifths & 0xFF, KeyFinder.of(s)?.major == false ? 1 : 0]),
+      ])
       ..add((0, [0xC0, 0])); // piano
     for (final n in PlaybackPlan.of(s).notes) {
       final on = (n.start / s.unitSeconds).round() * ticksPerUnit;

@@ -81,7 +81,19 @@ class TuneEdits {
     final b = bpm.clamp(minBpm, maxBpm);
     final s = t.score;
     return t.copyWith(
-      score: Score(bpm: b, unitSeconds: 30 / b, clef: s.clef, events: s.events, noteCount: s.noteCount),
+      score: Score(
+          bpm: b, unitSeconds: 30 / b, clef: s.clef, events: s.events, noteCount: s.noteCount, fifths: s.fifths),
+    );
+  }
+
+  /// Writes the tune with a different key signature ([fifths] sharps, or
+  /// flats below 0). The notes sound the same; only their spelling changes.
+  static Tune setKeySignature(Tune t, int fifths) {
+    final s = t.score;
+    final f = fifths.clamp(-KeySignature.most, KeySignature.most);
+    return t.copyWith(
+      score: Score(
+          bpm: s.bpm, unitSeconds: s.unitSeconds, clef: s.clef, events: s.events, noteCount: s.noteCount, fifths: f),
     );
   }
 
@@ -120,6 +132,7 @@ class TuneEdits {
       clef: base.clef,
       events: events,
       noteCount: probe.pitches.length,
+      fifths: base.fifths,
     );
   }
 

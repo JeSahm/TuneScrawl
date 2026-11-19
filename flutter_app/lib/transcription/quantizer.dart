@@ -52,9 +52,14 @@ class Score {
     required this.clef,
     required this.events,
     required this.noteCount,
+    this.fifths = 0,
   });
 
   final int bpm;
+
+  /// The key signature it is written in: sharps above 0, flats below
+  /// (see KeySignature). Spelling only; the pitches don't depend on it.
+  final int fifths;
   final double unitSeconds;
   final Clef clef;
   final List<ScoreEvent> events;

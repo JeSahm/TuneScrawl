@@ -500,6 +500,14 @@ class _HomeScreenState extends State<HomeScreen> {
     await _commit(TuneEdits.setPitch(t, sel, midi));
   }
 
+  /// Rewrites the tune in another key signature. It sounds the same, so
+  /// playback carries on.
+  Future<void> _setKeySignature(int fifths) async {
+    final t = _current;
+    if (t == null) return;
+    await _commit(TuneEdits.setKeySignature(t, fifths));
+  }
+
   // ---- Deleting -----------------------------------------------------------
 
   Future<void> _deleteBar(int bar) async {
@@ -822,7 +830,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: EdgeInsets.fromLTRB(_pad, 20, _pad, 16),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.end,
-        spacing: 36,
+        spacing: 28,
         runSpacing: 20,
         children: [
           SizedBox(
@@ -869,7 +877,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   alignment: Alignment.bottomLeft,
                   widthFactor: 1,
                   child: amount(
-                    Text(key.tonicName, key: const Key('music-key'), style: big),
+                    _keyMenu(t, key, big),
                     Term(key.mode, entry: 'key', key: const Key('term-key'), style: big.copyWith(fontSize: 18)),
                   ),
                 ),
@@ -901,6 +909,59 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// The key's name, big, as a menu: tap it to write the tune with another
+  /// key signature. With none chosen it names the key the tune sounds in;
+  /// once one is, it names that one, major or minor as the tune sounds.
+  Widget _keyMenu(Tune t, MusicKey heard, TextStyle big) {
+    final c = Palette.of(context);
+    final fifths = t.score.fifths;
+    final suggested = KeySignature.of(heard);
+    final name = fifths == 0
+        ? heard.tonicName
+        : heard.major
+            ? KeySignature.majorName(fifths)
+            : KeySignature.minorName(fifths);
+    return PopupMenuButton<int>(
+      key: const Key('key-menu'),
+      tooltip: 'Change the key signature',
+      initialValue: fifths,
+      onSelected: (f) {
+        if (f != fifths) unawaited(_setKeySignature(f));
+      },
+      itemBuilder: (context) => [
+        for (var f = -KeySignature.most; f <= KeySignature.most; f++)
+          PopupMenuItem(
+            key: Key('key-$f'),
+            value: f,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(width: 28, child: f == fifths ? const Icon(Icons.check, size: 18) : null),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${KeySignature.majorName(f)} major / ${KeySignature.minorName(f)} minor'),
+                    Text(
+                      KeySignature.countName(f) + (f == suggested ? ' · sounds like this' : ''),
+                      style: TextStyle(color: c.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(name, key: const Key('music-key'), style: big),
+          Icon(Icons.arrow_drop_down, color: c.muted, size: 20),
         ],
       ),
     );

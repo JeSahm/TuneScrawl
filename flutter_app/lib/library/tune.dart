@@ -73,6 +73,7 @@ Map<String, Object?> scoreToJson(Score s) => {
       'unitSeconds': s.unitSeconds,
       'clef': s.clef.name,
       'noteCount': s.noteCount,
+      'fifths': s.fifths,
       'events': [
         for (final e in s.events)
           {'kind': e.kind.name, 'midi': e.midi, 'units': e.units, 'at': e.at, 'tie': e.tie, 'confidence': e.confidence},
@@ -84,6 +85,8 @@ Score scoreFromJson(Map<String, Object?> j) => Score(
       unitSeconds: (j['unitSeconds']! as num).toDouble(),
       clef: Clef.values.byName(j['clef']! as String),
       noteCount: (j['noteCount']! as num).toInt(),
+      // Tunes saved before key signatures were editable have none.
+      fifths: (j['fifths'] as num?)?.toInt() ?? 0,
       events: [
         for (final raw in j['events']! as List)
           () {

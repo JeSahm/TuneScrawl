@@ -8,9 +8,6 @@ class MusicXml {
   /// Divisions per quarter note. A unit is an eighth, so one division.
   static const int divisions = 2;
 
-  static const _steps = ['C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B'];
-  static const _sharp = [false, true, false, true, false, false, true, false, true, false, true, false];
-
   static String fileName(Tune t) {
     final safe = t.name.replaceAll(RegExp(r'[^A-Za-z0-9 _-]+'), '').trim();
     return '${safe.isEmpty ? 'TuneScrawl idea' : safe}.musicxml';
@@ -25,13 +22,14 @@ class MusicXml {
       ..writeln('  <part-list><score-part id="P1"><part-name>Melody</part-name></score-part></part-list>')
       ..writeln('  <part id="P1">');
 
+    final marks = KeySignature.accidentals(s);
     final bars = (s.totalUnits / 8).ceil();
     for (var b = 0; b < bars; b++) {
       out.writeln('    <measure number="${b + 1}">');
       if (b == 0) {
         final (sign, line) = s.clef == Clef.treble ? ('G', 2) : ('F', 4);
         out
-          ..writeln('      <attributes><divisions>$divisions</divisions><key><fifths>0</fifths></key>'
+          ..writeln('      <attributes><divisions>$divisions</divisions><key><fifths>${s.fifths}</fifths></key>'
               '<time><beats>4</beats><beat-type>4</beat-type></time>'
               '<clef><sign>$sign</sign><line>$line</line></clef></attributes>')
           ..writeln('      <direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>'
@@ -39,7 +37,9 @@ class MusicXml {
       }
       for (var i = 0; i < s.events.length; i++) {
         final e = s.events[i];
-        if (e.at ~/ 8 == b) out.writeln(_note(e, tiedFrom: i > 0 && s.events[i - 1].tie && e.isNote));
+        if (e.at ~/ 8 == b) {
+          out.writeln(_note(e, s.fifths, marks[i], tiedFrom: i > 0 && s.events[i - 1].tie && e.isNote));
+        }
       }
       if (b == bars - 1) out.writeln('      <barline location="right"><bar-style>light-heavy</bar-style></barline>');
       out.writeln('    </measure>');
@@ -50,7 +50,7 @@ class MusicXml {
     return out.toString();
   }
 
-  static String _note(ScoreEvent e, {required bool tiedFrom}) {
+  static String _note(ScoreEvent e, int fifths, int? mark, {required bool tiedFrom}) {
     final (type, dot) = switch (e.units) {
       1 => ('eighth', false),
       2 => ('quarter', false),
@@ -61,9 +61,9 @@ class MusicXml {
     };
     final b = StringBuffer('      <note>');
     if (e.isNote) {
-      final m = e.midi!, pc = m % 12;
-      b.write('<pitch><step>${_steps[pc]}</step>${_sharp[pc] ? '<alter>1</alter>' : ''}'
-          '<octave>${m ~/ 12 - 1}</octave></pitch>');
+      final p = KeySignature.spell(e.midi!, fifths);
+      b.write('<pitch><step>${p.step}</step>${p.alter != 0 ? '<alter>${p.alter}</alter>' : ''}'
+          '<octave>${p.octave}</octave></pitch>');
     } else {
       b.write(e.units == 8 ? '<rest measure="yes"/>' : '<rest/>');
     }
@@ -71,7 +71,7 @@ class MusicXml {
     if (tiedFrom) b.write('<tie type="stop"/>');
     if (e.tie) b.write('<tie type="start"/>');
     b.write('<type>$type</type>${dot ? '<dot/>' : ''}');
-    if (e.isNote && _sharp[e.midi! % 12] && !tiedFrom) b.write('<accidental>sharp</accidental>');
+    if (mark != null) b.write('<accidental>${switch (mark) { 1 => 'sharp', -1 => 'flat', _ => 'natural' }}</accidental>');
     if (tiedFrom || e.tie) {
       b.write('<notations>${tiedFrom ? '<tied type="stop"/>' : ''}${e.tie ? '<tied type="start"/>' : ''}</notations>');
     }

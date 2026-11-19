@@ -9,6 +9,7 @@ import 'segmenter.dart';
 
 export 'confidence.dart' show Confidence, Sureness;
 export 'key_finder.dart' show KeyFinder, MusicKey;
+export 'key_signature.dart' show KeySignature, Spelling;
 export 'quantizer.dart' show Clef, EventKind, Score, ScoreEvent;
 export 'reliability.dart' show UnreliableReason;
 
