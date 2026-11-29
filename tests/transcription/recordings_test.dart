@@ -5,18 +5,18 @@ import 'package:tunescrawl/transcription/transcriber.dart';
 
 import '../support/wav.dart';
 
-/// Real recordings, when present. See test/fixtures/README.md.
+/// Real recordings, when present. See tests/fixtures/README.md.
 /// For each melody NAME, NAME.sung.wav and NAME.played.wav must give the
 /// same notes. Skipped until recordings are added.
 void main() {
-  final dir = Directory('test/fixtures');
+  final dir = Directory('fixtures');
   final sung = dir.existsSync()
       ? (dir.listSync().whereType<File>().where((f) => f.path.endsWith('.sung.wav')).toList()
         ..sort((a, b) => a.path.compareTo(b.path)))
       : <File>[];
 
   if (sung.isEmpty) {
-    test('real sung and played recordings match', () {}, skip: 'No recordings in test/fixtures yet');
+    test('real sung and played recordings match', () {}, skip: 'No recordings in tests/fixtures yet');
     return;
   }
 

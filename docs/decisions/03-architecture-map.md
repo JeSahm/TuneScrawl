@@ -9,7 +9,7 @@ flowchart LR
       sdk["Flutter 3.47.6 + Dart 3.13.5<br/>tools/flutter"]
       cache["Package cache<br/>tools/pub-cache"]
     end
-    subgraph app["flutter_app/"]
+    subgraph app["src/"]
       main["lib/main.dart<br/>entry point"]
     end
     subgraph chrome["Chrome at localhost:8080"]

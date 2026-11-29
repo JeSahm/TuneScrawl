@@ -1,4 +1,4 @@
-// Test audio made in code, ported from flutter_app/test/support/synth.dart, so
+// Test audio made in code, ported from tests/support/synth.dart, so
 // the browser's fake microphone hears the same kinds of sound the Dart tests
 // use. Each WAV is written once to the temp folder and reused.
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs';

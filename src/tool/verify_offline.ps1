@@ -10,7 +10,7 @@
   idea survives a page reload, reopens, plays, and stays gone once deleted.
   Fails if any request leaves localhost.
 
-  Start the app first, from flutter_app/:
+  Start the app first, from src/:
     $env:PUB_CACHE = "..\tools\pub-cache"
     ..\tools\flutter\bin\flutter.bat run -d web-server --release --no-web-resources-cdn --web-port 8080
 

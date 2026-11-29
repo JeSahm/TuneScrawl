@@ -1,4 +1,4 @@
-// Serves flutter_app/build/web on 127.0.0.1 with no dependencies.
+// Serves src/build/web on 127.0.0.1 with no dependencies.
 // Build first: flutter build web --release --no-web-resources-cdn
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -6,11 +6,11 @@ import { existsSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(fileURLToPath(new URL('../flutter_app/build/web', import.meta.url)));
+const root = resolve(fileURLToPath(new URL('../src/build/web', import.meta.url)));
 const port = Number(process.argv[2] ?? 8090);
 
 if (!existsSync(join(root, 'index.html'))) {
-  console.error(`No web build at ${root}.\nBuild it first, from flutter_app/:\n  flutter build web --release --no-web-resources-cdn`);
+  console.error(`No web build at ${root}.\nBuild it first, from src/:\n  flutter build web --release --no-web-resources-cdn`);
   process.exit(1);
 }
 

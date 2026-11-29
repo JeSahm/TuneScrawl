@@ -1,16 +1,23 @@
 # Tests
 
-Copies of the test evidence, kept here so it's easy to find. The live tests are in
-`flutter_app/test/`, because Flutter only runs tests from inside the app. If the two
-ever differ, the copy in `flutter_app/test/` is the one that runs.
+TuneScrawl's test suite: unit, widget and golden-image tests, all offline. This
+folder is a small package (`pubspec.yaml`) that depends on the app in `../src`. See
+`docs/decisions/04-folder-layout.md`. Which test covers each MVP acceptance
+criterion, and what isn't covered, is in `docs/test-plan.md`.
+
+From the repo root, run everything with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run.ps1
+```
 
 ## Story 3: accurate transcription from voice or instrument
 
-| File | What it is | Live copy |
-|---|---|---|
-| [story3_transcriber_test.dart](story3_transcriber_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/transcription/transcriber_test.dart` |
-| [story3_sung_twinkle.png](story3_sung_twinkle.png) | The golden image: a sung "Twinkle, Twinkle" transcribed and rendered by the app | `flutter_app/test/ui/goldens/sung_twinkle.png` |
-| [story3_acceptance_test.dart](story3_acceptance_test.dart) | Stricter acceptance tests with new tunes, tempos and instruments. 9 are skipped as known bugs, see `docs/test-plan.md` | `flutter_app/test/stories/story3_acceptance_test.dart` |
+| File | What it is |
+|---|---|
+| [transcription/transcriber_test.dart](transcription/transcriber_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` |
+| [ui/goldens/sung_twinkle.png](ui/goldens/sung_twinkle.png) | The golden image: a sung "Twinkle, Twinkle" transcribed and rendered by the app |
+| [stories/story3_acceptance_test.dart](stories/story3_acceptance_test.dart) | Stricter acceptance tests with new tunes, tempos and instruments. 9 are skipped as known bugs, see `docs/test-plan.md` |
 
 The test generates its audio in code: the same melody played on a plucked,
 piano-like tone and sung with vibrato, drift and breath noise. It needs no
@@ -18,9 +25,9 @@ microphone, no recordings and no internet.
 
 ## Story 4: break the result into small, low-effort next steps
 
-| File | What it is | Live copy |
-|---|---|---|
-| [story4_steps_test.dart](story4_steps_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story4_steps_test.dart` |
+| File | What it is |
+|---|---|
+| [stories/story4_steps_test.dart](stories/story4_steps_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` |
 
 **Learn it in steps** splits a tune into steps of 2 bars. Each step shows only its
 own bars, one instruction, **Play this part**, and **I've got it**, which ticks the
@@ -36,9 +43,9 @@ later, even after a restart, lands on the same step.
 
 ## Story 5: never lose an idea to an interruption
 
-| File | What it is | Live copy |
-|---|---|---|
-| [story5_drafts_test.dart](story5_drafts_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story5_drafts_test.dart` |
+| File | What it is |
+|---|---|
+| [stories/story5_drafts_test.dart](stories/story5_drafts_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` |
 
 While you record, the take is saved to this browser as a draft. That happens once a
 second, and again the moment the tab is hidden or closed. On the next launch, a
@@ -56,9 +63,9 @@ recording.
 
 ## Story 6: trustworthy, self-verifiable accuracy
 
-| File | What it is | Live copy |
-|---|---|---|
-| [story6_confidence_test.dart](story6_confidence_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story6_confidence_test.dart` |
+| File | What it is |
+|---|---|
+| [stories/story6_confidence_test.dart](stories/story6_confidence_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` |
 
 Every note gets a confidence score, which is the lowest of four checks:
 
@@ -87,9 +94,9 @@ The thresholds were set against the synthetic voices:
 
 ## Story 7: understandable without formal training
 
-| File | What it is | Live copy |
-|---|---|---|
-| [story7_plain_language_test.dart](story7_plain_language_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story7_plain_language_test.dart` |
+| File | What it is |
+|---|---|
+| [stories/story7_plain_language_test.dart](stories/story7_plain_language_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` |
 
 Music words on screen ("bars", "beats a minute", "check") have a dotted underline.
 One tap shows what they mean. Tapping any symbol on the staff, such as the clef, a
@@ -106,12 +113,12 @@ Dorico all open, with none of TuneScrawl's on-screen extras in it.
 
 ## Story 8: a free or low-cost alternative
 
-| File | What it is | Live copy |
-|---|---|---|
-| [story8_free_plan_test.dart](story8_free_plan_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/stories/story8_free_plan_test.dart` |
+| File | What it is |
+|---|---|
+| [stories/story8_free_plan_test.dart](stories/story8_free_plan_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` |
 
 The free plan is a **demo**. Its limit of 20 new ideas a month and its "TuneScrawl
-Plus, $3 a month" price are placeholders in `flutter_app/lib/library/plan.dart`, and
+Plus, $3 a month" price are placeholders in `src/lib/library/plan.dart`, and
 there is no way to pay. Only starting a new idea is ever limited. Opening, playing,
 editing, exporting, adding to an idea and recovering an interrupted recording are
 always free.
@@ -125,10 +132,10 @@ always free.
 
 ## Aero GUI
 
-| File | What it is | Live copy |
-|---|---|---|
-| [aero_gui_test.dart](aero_gui_test.dart) | What each part of the Aero design does | `flutter_app/test/ui/aero_gui_test.dart` |
-| [aero_exports_test.dart](aero_exports_test.dart) | The MIDI and PDF files, the key and the tempo | `flutter_app/test/library/exports_test.dart` |
+| File | What it is |
+|---|---|
+| [ui/aero_gui_test.dart](ui/aero_gui_test.dart) | What each part of the Aero design does |
+| [library/exports_test.dart](library/exports_test.dart) | The MIDI and PDF files, the key and the tempo |
 
 The app follows the Aero mock-up ([docs/design/tunescrawl-ui.html](../docs/design/tunescrawl-ui.html)): a sky backdrop, a glass
 window, glossy buttons and a red record orb. The mock-up's sample data and timers
@@ -154,9 +161,9 @@ shape, as before.
 
 ## CRUD: create, read, update and delete a tune
 
-[crud_test.dart](crud_test.dart) is a copy of
-`flutter_app/test/crud/crud_test.dart`. [crud_scenarios_test.dart](crud_scenarios_test.dart)
-is a copy of `flutter_app/test/crud/crud_scenarios_test.dart`, with extra scenarios.
+[crud/crud_test.dart](crud/crud_test.dart) and
+[crud/crud_scenarios_test.dart](crud/crud_scenarios_test.dart) cover CRUD. The
+second file holds extra scenarios.
 4 of those are skipped because the feature isn't built, see `docs/test-plan.md`. Each test opens with its evidence: the CRUD
 definition it checks, the backlog requirement it traces to, the code under test, and
 why the assertion proves the claim.
@@ -172,7 +179,7 @@ All 12 tests pass. In these tests a "restart" is a brand-new app reading the sam
 store, and playback is checked against what the app hands the player, so they need no
 browser and no sound.
 
-The browser itself is checked by `flutter_app/tool/verify_offline.ps1 -FakeMic`. With
+The browser itself is checked by `src/tool/verify_offline.ps1 -FakeMic`. With
 every outside host blocked, it feeds a 5-note melody to Chrome's fake microphone,
 then checks that the tune is saved across a real page reload, reopens, plays, and is
 deleted for good.
@@ -180,9 +187,9 @@ deleted for good.
 Ideas are stored in the browser's local storage on this computer. Clearing the
 browser's site data erases them. The original audio isn't kept, only the notes.
 
-To run all the tests, from `flutter_app/` in PowerShell:
+To run all the tests by hand, from `tests/` in PowerShell:
 
 ```powershell
 $env:PUB_CACHE = "..\tools\pub-cache"
-..\tools\flutter\bin\flutter.bat test
+..\tools\flutter\bin\flutter.bat test .
 ```

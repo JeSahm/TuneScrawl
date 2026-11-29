@@ -5,7 +5,7 @@
 .DESCRIPTION
   Uses the project-local Node in tools\node, so nothing needs to be on PATH.
   With -Build, rebuilds the web app first (about 90 seconds); otherwise the
-  tests run against the last build in flutter_app\build\web.
+  tests run against the last build in src\build\web.
   Any other arguments go straight to Playwright.
 
 .EXAMPLE
@@ -23,7 +23,7 @@ $env:npm_config_update_notifier = "false"
 
 if ($Build) {
   $env:PUB_CACHE = Join-Path $root "tools\pub-cache"
-  Push-Location (Join-Path $root "flutter_app")
+  Push-Location (Join-Path $root "src")
   try { & (Join-Path $root "tools\flutter\bin\flutter.bat") build web --release --no-web-resources-cdn --no-wasm-dry-run }
   finally { Pop-Location }
   if ($LASTEXITCODE) { exit $LASTEXITCODE }

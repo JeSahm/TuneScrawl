@@ -18,10 +18,10 @@ final DateTime fixedNow = DateTime(2026, 10, 26, 15, 12);
 /// Loads the bundled font, so text renders as it does in the app.
 Future<void> loadFonts() async {
   final roboto = FontLoader('Roboto')
-    ..addFont(rootBundle.load('assets/fonts/Roboto-Light.ttf'))
-    ..addFont(rootBundle.load('assets/fonts/Roboto-Regular.ttf'))
-    ..addFont(rootBundle.load('assets/fonts/Roboto-Medium.ttf'))
-    ..addFont(rootBundle.load('assets/fonts/Roboto-Bold.ttf'));
+    ..addFont(rootBundle.load('packages/tunescrawl/assets/fonts/Roboto-Light.ttf'))
+    ..addFont(rootBundle.load('packages/tunescrawl/assets/fonts/Roboto-Regular.ttf'))
+    ..addFont(rootBundle.load('packages/tunescrawl/assets/fonts/Roboto-Medium.ttf'))
+    ..addFont(rootBundle.load('packages/tunescrawl/assets/fonts/Roboto-Bold.ttf'));
   await roboto.load();
   // Icons too, so goldens show them rather than placeholder boxes.
   await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();

@@ -1,11 +1,11 @@
 # TuneScrawl architecture
 
-Based on `flutter_app/README.md` and the screenshots in `docs/snapshots/`. Empty
+Based on `src/README.md` and the screenshots in `docs/snapshots/`. Empty
 sections are ones those sources don't cover yet.
 
 ## Overview
 
-You hum or play a tune, and TuneScrawl shows it as sheet music. `flutter_app/` is the
+You hum or play a tune, and TuneScrawl shows it as sheet music. `src/` is the
 Flutter version of the prototype in `app/`.
 
 ## Goals and non-goals
@@ -27,7 +27,7 @@ Windows with Git and Chrome.
 
 ## Components
 
-- `flutter_app/lib/main.dart` is the app's entry point.
+- `src/lib/main.dart` is the app's entry point.
 - `tools/flutter` holds the Flutter SDK. It stays inside the project, is git-ignored,
   and isn't on PATH.
 - `tools/pub-cache` holds downloaded packages. It is also project-local and
@@ -87,7 +87,7 @@ $env:PUB_CACHE = "$PWD\tools\pub-cache"
 tools\flutter\bin\flutter.bat --version
 ```
 
-Then, from `flutter_app/`:
+Then, from `src/`:
 
 ```powershell
 $env:PUB_CACHE = "..\tools\pub-cache"

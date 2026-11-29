@@ -31,7 +31,7 @@ prototype in `../app/`.
 
 ### Start it
 
-From `flutter_app/` in PowerShell:
+From `src/` in PowerShell:
 
 ```powershell
 $env:PUB_CACHE = "..\tools\pub-cache"
@@ -45,11 +45,11 @@ from the app's own files instead of Google's servers.
 
 ### Check it
 
-From `flutter_app/` in PowerShell, with `$env:PUB_CACHE = "..\tools\pub-cache"`:
+From `src/` in PowerShell, with `$env:PUB_CACHE = "..\tools\pub-cache"`:
 
 ```powershell
-# Unit, widget and golden-image tests, all offline
-..\tools\flutter\bin\flutter.bat test
+# Unit, widget and golden-image tests, all offline. They live in ../tests/
+powershell -ExecutionPolicy Bypass -File ..\tests\run.ps1
 
 # Static analysis, then a release build with nothing loaded from a CDN
 ..\tools\flutter\bin\flutter.bat analyze
@@ -60,8 +60,8 @@ From `flutter_app/` in PowerShell, with `$env:PUB_CACHE = "..\tools\pub-cache"`:
 powershell -ExecutionPolicy Bypass -File tool\verify_offline.ps1 -FakeMic
 ```
 
-`test/architecture/no_network_test.dart` fails the tests if networking code or a
-networking package is ever added. Real recordings can be added to `test/fixtures/`
+`../tests/architecture/no_network_test.dart` fails the tests if networking code or a
+networking package is ever added. Real recordings can be added to `../tests/fixtures/`
 (see the README there).
 
 ## Other platforms (not set up yet)

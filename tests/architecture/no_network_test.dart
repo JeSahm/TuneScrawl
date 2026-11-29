@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// (docs/decisions/03-architecture.md). These checks fail the build if
 /// networking code or a networking package ever slips in.
 void main() {
-  final sources = Directory('lib')
+  final sources = Directory('../src/lib')
       .listSync(recursive: true)
       .whereType<File>()
       .where((f) => f.path.endsWith('.dart'))
@@ -35,7 +35,7 @@ void main() {
   }
 
   test('pubspec.yaml depends only on Flutter and Dart\'s browser bindings', () {
-    final lines = File('pubspec.yaml').readAsLinesSync();
+    final lines = File('../src/pubspec.yaml').readAsLinesSync();
     final start = lines.indexWhere((l) => l.trimRight() == 'dependencies:');
     final names = <String>[];
     for (final line in lines.skip(start + 1)) {
@@ -47,7 +47,7 @@ void main() {
   });
 
   test('the web shell loads nothing from outside the app', () {
-    for (final path in ['web/index.html', 'web/flutter_bootstrap.js']) {
+    for (final path in ['../src/web/index.html', '../src/web/flutter_bootstrap.js']) {
       final text = File(path).readAsStringSync();
       expect(RegExp(r'''(src|href)\s*=\s*['"]https?://''').hasMatch(text), isFalse, reason: path);
     }

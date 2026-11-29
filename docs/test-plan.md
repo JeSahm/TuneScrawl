@@ -5,11 +5,11 @@ The MVP slice is **Story 1** (capture an idea and see it as sheet music) and
 are in [backlog.md](backlog.md). The tests were written from those criteria, not
 from the code.
 
-Test files are in `flutter_app/test/` unless the path starts with `e2e/`.
+Test files are in `tests/` unless the path starts with `e2e/`.
 
 ## How to run it
 
-From `flutter_app/`: `..\tools\flutter\bin\flutter.bat test`, as in the root README.
+From the repo root: `powershell -ExecutionPolicy Bypass -File tests\run.ps1`, as in the root README.
 On 2026-11-29 the result was **212 passed, 14 skipped, 0 failed**, and
 `flutter analyze` reported no issues.
 
@@ -34,7 +34,7 @@ On 2026-11-29 the result was **212 passed, 14 skipped, 0 failed**, and
 ## The flow that would be worst to ship broken
 
 That flow is recording an idea and having it saved. To prove the tests can catch it
-breaking, `JsonTuneStore.save` in `lib/library/tune_store.dart` was changed on
+breaking, `JsonTuneStore.save` in `src/lib/library/tune_store.dart` was changed on
 purpose so that it quietly dropped the new tune. **33 tests failed**, across create,
 read, update, restart and drafts. The change was then reverted, and the suite went
 green again.
@@ -49,7 +49,7 @@ green again.
 - **Real human recordings.** The Dart tests use synthesized voices and instruments,
   with vibrato, drift, breath and noise, so they need no microphone and always give
   the same result. `transcription/recordings_test.dart` is skipped until real
-  recordings are added to `test/fixtures/`.
+  recordings are added to `tests/fixtures/`.
 - **Browsers other than Chrome.** These are not tested.
 
 ### Known gaps: tests that are skipped on purpose

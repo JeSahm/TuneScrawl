@@ -20,7 +20,7 @@ $env:PUB_CACHE = "$PWD\tools\pub-cache"
 tools\flutter\bin\flutter.bat --version    # the first run downloads Dart and the web engine
 
 # 2. Start the app
-cd flutter_app
+cd src
 ..\tools\flutter\bin\flutter.bat run -d chrome --web-port 8080 --no-web-resources-cdn
 ```
 
@@ -36,16 +36,18 @@ In a new PowerShell window, set `$env:PUB_CACHE` again before running Flutter.
 
 ## How to test it
 
-From `flutter_app/`, with `$env:PUB_CACHE` set as above:
+From the repo root, after step 1 above:
 
 ```powershell
-..\tools\flutter\bin\flutter.bat test
+powershell -ExecutionPolicy Bypass -File tests\run.ps1
 ```
 
-The expected result is `All tests passed!`, with 212 passing and 14 skipped. 13 of the
-skipped tests are known bugs and features that aren't built yet. They're kept on
-purpose and listed in [docs/test-plan.md](docs/test-plan.md). The 14th waits for
-real recordings in `flutter_app/test/fixtures/`.
+This runs the whole suite in `tests/`, then the analyzer on the tests and the app.
+The expected result is `All tests passed!`, with 212 passing and 14 skipped, and
+`No issues found!` twice. 13 of the skipped tests are known bugs and features that
+aren't built yet. They're kept on purpose and listed in
+[docs/test-plan.md](docs/test-plan.md). The 14th waits for real recordings in
+`tests/fixtures/`.
 
 To run the optional browser tests (Playwright, real microphone path), see
 [e2e/README.md](e2e/README.md).
@@ -54,9 +56,8 @@ To run the optional browser tests (Playwright, real microphone path), see
 
 | Path | What it is |
 |---|---|
-| `flutter_app/lib/` | **The application source.** This is the `src/` folder, see below. |
-| `flutter_app/test/` | **The test suite that runs.** |
-| `tests/` | Copies of the acceptance tests, grouped by story, so they are easy to find |
+| `src/` | **The application**, a Flutter web app. The code is in `src/lib/` |
+| `tests/` | **The test suite**: unit, widget and golden-image tests, grouped by story and area |
 | `e2e/` | Browser tests with Playwright |
 | `docs/backlog.md` | User stories and acceptance criteria |
 | `docs/test-plan.md` | Each MVP acceptance criterion beside its test, and what isn't covered |
@@ -64,8 +65,8 @@ To run the optional browser tests (Playwright, real microphone path), see
 | `docs/research/PRD.md` | Product requirements |
 | `app/` | The first prototype in plain JavaScript, replaced by the Flutter app |
 
-The source and tests are in `flutter_app/` instead of `src/` and `tests/` because
-Flutter only builds and runs a project from its own folder. See
+`tests/` is a small Dart package of its own that depends on the app in `src/`. That
+lets the suite live beside the app instead of inside it. See
 [docs/decisions/04-folder-layout.md](docs/decisions/04-folder-layout.md).
 
-More detail on the Flutter setup is in [flutter_app/README.md](flutter_app/README.md).
+More detail on the Flutter setup is in [src/README.md](src/README.md).
