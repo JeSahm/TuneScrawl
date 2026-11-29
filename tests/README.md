@@ -10,6 +10,7 @@ ever differ, the copy in `flutter_app/test/` is the one that runs.
 |---|---|---|
 | [story3_transcriber_test.dart](story3_transcriber_test.dart) | The acceptance test, with one group per acceptance criterion in `docs/backlog.md` | `flutter_app/test/transcription/transcriber_test.dart` |
 | [story3_sung_twinkle.png](story3_sung_twinkle.png) | The golden image: a sung "Twinkle, Twinkle" transcribed and rendered by the app | `flutter_app/test/ui/goldens/sung_twinkle.png` |
+| [story3_acceptance_test.dart](story3_acceptance_test.dart) | Stricter acceptance tests with new tunes, tempos and instruments. 9 are skipped as known bugs, see `docs/test-plan.md` | `flutter_app/test/stories/story3_acceptance_test.dart` |
 
 The test generates its audio in code: the same melody played on a plucked,
 piano-like tone and sung with vibrato, drift and breath noise. It needs no
@@ -154,7 +155,9 @@ shape, as before.
 ## CRUD: create, read, update and delete a tune
 
 [crud_test.dart](crud_test.dart) is a copy of
-`flutter_app/test/crud/crud_test.dart`. Each test opens with its evidence: the CRUD
+`flutter_app/test/crud/crud_test.dart`. [crud_scenarios_test.dart](crud_scenarios_test.dart)
+is a copy of `flutter_app/test/crud/crud_scenarios_test.dart`, with extra scenarios.
+4 of those are skipped because the feature isn't built, see `docs/test-plan.md`. Each test opens with its evidence: the CRUD
 definition it checks, the backlog requirement it traces to, the code under test, and
 why the assertion proves the claim.
 
