@@ -3,40 +3,100 @@
 Hum, sing or play a tune and see it as sheet music. TuneScrawl runs in Chrome and
 works fully offline: it needs no account, no server and no API keys.
 
-## How to run it
+Follow these steps in order. They are for Windows and use PowerShell.
 
-**What the machine needs:** Windows, Git, Google Chrome and PowerShell. Admin
-rights are not needed, and nothing is installed system-wide. The first setup needs
-an internet connection to download Flutter.
+## 1. What to install first
 
-There are no secrets to set up. `.env.example` is there to confirm that.
+| Tool | Version | How to get it |
+|---|---|---|
+| Windows | 10 or 11 | |
+| Windows PowerShell | 5.1 (comes with Windows) | Already installed |
+| Git | 2.40 or newer (tested with 2.55) | [git-scm.com/download/win](https://git-scm.com/download/win), default options |
+| Google Chrome | Current version (tested with 158) | [google.com/chrome](https://www.google.com/chrome/) |
+| Flutter SDK | **Exactly 3.47.6** (includes Dart 3.13.5) | Downloaded into the project in step 2. Don't install it yourself. |
 
-In PowerShell, from the repo root (`TuneScrawl/`):
+You also need a microphone, about 3 GB of free disk space, and an internet
+connection for the first setup. Admin rights are not needed, and nothing is
+installed system-wide. To check Git, run `git --version` in PowerShell.
+
+The repository is private. Ask the owner to add you as a collaborator on GitHub,
+and accept the invitation before step 2.
+
+## 2. Get the code
+
+Open **PowerShell** (Start menu, type "PowerShell") and run:
 
 ```powershell
-# 1. One-time setup: download Flutter 3.47.6 into tools/ (git-ignored)
+cd $HOME
+git clone https://github.com/JeSahm/TuneScrawl.git
+cd TuneScrawl
+```
+
+The first time, Git opens a browser window so you can sign in to GitHub.
+
+Then download the pinned Flutter version into `tools\` inside the project. That
+folder is git-ignored.
+
+```powershell
 git clone -b 3.47.6 --depth 1 https://github.com/flutter/flutter.git tools\flutter
 $env:PUB_CACHE = "$PWD\tools\pub-cache"
-tools\flutter\bin\flutter.bat --version    # the first run downloads Dart and the web engine
+tools\flutter\bin\flutter.bat --version
+```
 
-# 2. Start the app
+The last command downloads Dart and the web engine, so it takes a few minutes. It
+is done when it prints `Flutter 3.47.6`.
+
+## 3. Secrets
+
+**None.** TuneScrawl uses no API keys, passwords, tokens or `.env` file. It runs
+in the browser and calls no outside services.
+`tests/architecture/no_network_test.dart` checks this. [.env.example](.env.example)
+is in the repo to confirm it.
+
+The only environment variable is `PUB_CACHE`, which isn't secret. It points
+Flutter's package cache at `tools\pub-cache` inside the project. Set it in every
+new PowerShell window before you run Flutter:
+
+```powershell
+$env:PUB_CACHE = "$HOME\TuneScrawl\tools\pub-cache"
+```
+
+## 4. Start the app
+
+From the `TuneScrawl` folder, with `PUB_CACHE` set:
+
+```powershell
 cd src
 ..\tools\flutter\bin\flutter.bat run -d chrome --web-port 8080 --no-web-resources-cdn
 ```
 
-Chrome opens the app at **http://localhost:8080**. The first launch takes 20 to 40
-seconds to compile. To use it:
+Then open **http://localhost:8080**. Chrome usually opens it for you. The first
+launch takes 20 to 40 seconds to compile. Leave the PowerShell window open while
+you use the app. To stop it, click that window and press `q`.
 
-1. Click the record button and allow the microphone.
+To use it:
+
+1. Click the record button and allow the microphone when Chrome asks.
 2. Hum or play a short melody, then click stop. The notes appear on the staff.
 3. The idea is saved automatically. Reload the page and it is still in the list.
 4. Use **Play notes** to hear it, or export it as MIDI or PDF to share it.
 
-In a new PowerShell window, set `$env:PUB_CACHE` again before running Flutter.
+To get the latest version later, run `git pull` in the `TuneScrawl` folder before
+starting the app.
 
-## How to test it
+### If something goes wrong
 
-From the repo root, after step 1 above:
+| Problem | Fix |
+|---|---|
+| `git clone` says "Repository not found" | You don't have access yet, or you signed in to a different GitHub account. Accept the collaborator invite, then try again. |
+| `flutter.bat is not recognized` | You're in the wrong folder. Commands that start with `..\tools` must be run from `TuneScrawl\src`. |
+| Flutter downloads packages again, or can't find them | You're in a new PowerShell window. Set `PUB_CACHE` again (step 3). |
+| "Port 8080 is in use" | Change `--web-port 8080` to `--web-port 8081` and open http://localhost:8081 instead. |
+| Recording does nothing | Chrome blocked the microphone. Click the icon left of the address bar, allow **Microphone**, and reload. Check that Windows privacy settings let apps use the microphone. |
+
+## 5. Run the tests
+
+From the `TuneScrawl` folder (the script sets `PUB_CACHE` for you):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tests\run.ps1
