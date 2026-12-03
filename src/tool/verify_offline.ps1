@@ -12,7 +12,7 @@
 
   Start the app first, from src/:
     $env:PUB_CACHE = "..\tools\pub-cache"
-    ..\tools\flutter\bin\flutter.bat run -d web-server --release --no-web-resources-cdn --web-port 8080
+    ..\tools\flutter\bin\flutter.bat run -d web-server --release --wasm --no-web-resources-cdn --web-port 8080
 
 .EXAMPLE
   powershell -File tool\verify_offline.ps1 -FakeMic -Screenshot build\offline.png

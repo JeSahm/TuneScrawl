@@ -15,7 +15,7 @@ Follow these steps in order. They are for Windows and use PowerShell.
 | Google Chrome | Current version (tested with 158) | [google.com/chrome](https://www.google.com/chrome/) |
 | Flutter SDK | **Exactly 3.47.6** (includes Dart 3.13.5) | Downloaded into the project in step 2. Don't install it yourself. |
 
-You also need a microphone, about 3 GB of free disk space, and an internet
+You also need a microphone, about 1.5 GB of free disk space, and an internet
 connection for the first setup. Admin rights are not needed, and nothing is
 installed system-wide. To check Git, run `git --version` in PowerShell.
 
@@ -38,13 +38,18 @@ Then download the pinned Flutter version into `tools\` inside the project. That
 folder is git-ignored.
 
 ```powershell
-git clone -b 3.47.6 --depth 1 https://github.com/flutter/flutter.git tools\flutter
+git -c core.longpaths=true clone -b 3.47.6 --depth 1 --filter=blob:none --sparse https://github.com/flutter/flutter.git tools\flutter
+git -C tools\flutter config core.longpaths true
+git -C tools\flutter sparse-checkout set --no-cone '/*' '!/engine/src/'
 $env:PUB_CACHE = "$PWD\tools\pub-cache"
 tools\flutter\bin\flutter.bat --version
 ```
 
-The last command downloads Dart and the web engine, so it takes a few minutes. It
-is done when it prints `Flutter 3.47.6`.
+The first three commands download only the parts of Flutter a web app needs:
+about 115 MB instead of 700 MB. They skip Flutter's history and its engine source
+code. `core.longpaths` is needed because some of Flutter's file paths are longer
+than Windows allows by default. The last command downloads Dart and the
+web engine, so it takes a few minutes. It is done when it prints `Flutter 3.47.6`.
 
 ## 3. Secrets
 
@@ -67,12 +72,17 @@ From the `TuneScrawl` folder, with `PUB_CACHE` set:
 
 ```powershell
 cd src
-..\tools\flutter\bin\flutter.bat run -d chrome --web-port 8080 --no-web-resources-cdn
+..\tools\flutter\bin\flutter.bat run -d chrome --release --wasm --web-port 8080 --no-web-resources-cdn
 ```
 
-Then open **http://localhost:8080**. Chrome usually opens it for you. The first
-launch takes 20 to 40 seconds to compile. Leave the PowerShell window open while
-you use the app. To stop it, click that window and press `q`.
+Then open **http://localhost:8080**. Chrome usually opens it for you. Each launch
+takes about a minute to compile. Leave the PowerShell window open while you use the
+app. To stop it, click that window and press `q`.
+
+`--release --wasm` builds the finished, optimized app as WebAssembly, which starts
+and draws faster than a development build. Browsers without WebAssembly support
+get a JavaScript version automatically. If you're changing the code, leave out
+`--release --wasm` to get hot reload instead (see [src/README.md](src/README.md)).
 
 To use it:
 
@@ -110,7 +120,9 @@ aren't built yet. They're kept on purpose and listed in
 `tests/fixtures/`.
 
 To run the optional browser tests (Playwright, real microphone path), see
-[e2e/README.md](e2e/README.md).
+[e2e/README.md](e2e/README.md). They are the only part of the project that needs
+Node.js, so skip that setup (about 170 MB) if you only want to use the app or run the
+tests above.
 
 ## Where things are
 

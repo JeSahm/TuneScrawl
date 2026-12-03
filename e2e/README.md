@@ -19,7 +19,7 @@ so no recordings are needed.
 ## Running
 
 ```powershell
-powershell -File e2e\run.ps1 -Build      # rebuild the app, then test
+powershell -File e2e\run.ps1 -Build      # rebuild the app (WebAssembly release build), then test
 powershell -File e2e\run.ps1             # test the last build
 powershell -File e2e\run.ps1 tests\exports.spec.mjs --headed   # one file, visible browser
 ```
@@ -29,6 +29,8 @@ trace: `tools\node\npx.cmd playwright show-trace <path to trace.zip>`.
 
 ## One-time setup
 
+These tests are optional, and they're the only part of the project that uses Node.
+Skip this setup (about 170 MB) if you only want to use the app or run the Dart tests.
 Everything stays inside the project, and nothing is installed system-wide:
 
 1. Node LTS: the Windows x64 zip from nodejs.org, unpacked to `tools/node`

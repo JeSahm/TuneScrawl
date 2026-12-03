@@ -24,7 +24,11 @@ prototype in `../app/`.
   from the repo root (`TuneScrawl/`) in PowerShell:
 
   ```powershell
-  git clone -b 3.47.6 --depth 1 https://github.com/flutter/flutter.git tools\flutter
+  # Only the parts a web app needs (about 115 MB, not 700 MB): no history and no
+  # engine source. Keep dev/ and examples/: flutter analyze lists them.
+  git -c core.longpaths=true clone -b 3.47.6 --depth 1 --filter=blob:none --sparse https://github.com/flutter/flutter.git tools\flutter
+  git -C tools\flutter config core.longpaths true
+  git -C tools\flutter sparse-checkout set --no-cone '/*' '!/engine/src/'
   $env:PUB_CACHE = "$PWD\tools\pub-cache"
   tools\flutter\bin\flutter.bat --version   # first run downloads Dart and the web engine
   ```
@@ -43,6 +47,13 @@ seconds to compile. In the terminal, press `r` to hot reload after editing the c
 in `lib/`, and `q` to quit. `--no-web-resources-cdn` serves Flutter's rendering engine
 from the app's own files instead of Google's servers.
 
+To try the app as users get it, add `--release --wasm`. That compiles to optimized
+WebAssembly (the skwasm renderer), which starts and draws faster, but has no hot
+reload. `flutter run` sends the cross-origin isolation headers that let skwasm use
+several threads, and so does `../e2e/serve.mjs`. Any other server should send
+`Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`, or skwasm falls back to one thread.
+
 ### Check it
 
 From `src/` in PowerShell, with `$env:PUB_CACHE = "..\tools\pub-cache"`:
@@ -53,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File ..\tests\run.ps1
 
 # Static analysis, then a release build with nothing loaded from a CDN
 ..\tools\flutter\bin\flutter.bat analyze
-..\tools\flutter\bin\flutter.bat build web --release --no-web-resources-cdn
+..\tools\flutter\bin\flutter.bat build web --release --wasm --no-web-resources-cdn
 
 # With the app running at localhost:8080 (see Start it), prove it boots and
 # records with every outside host blocked

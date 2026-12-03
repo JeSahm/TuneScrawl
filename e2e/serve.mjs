@@ -1,5 +1,5 @@
 // Serves src/build/web on 127.0.0.1 with no dependencies.
-// Build first: flutter build web --release --no-web-resources-cdn
+// Build first: flutter build web --release --wasm --no-web-resources-cdn
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -10,7 +10,7 @@ const root = resolve(fileURLToPath(new URL('../src/build/web', import.meta.url))
 const port = Number(process.argv[2] ?? 8090);
 
 if (!existsSync(join(root, 'index.html'))) {
-  console.error(`No web build at ${root}.\nBuild it first, from src/:\n  flutter build web --release --no-web-resources-cdn`);
+  console.error(`No web build at ${root}.\nBuild it first, from src/:\n  flutter build web --release --wasm --no-web-resources-cdn`);
   process.exit(1);
 }
 
@@ -35,7 +35,14 @@ createServer(async (req, res) => {
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     const body = await readFile(file);
-    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+    res.writeHead(200, {
+      'content-type': types[extname(file)] ?? 'application/octet-stream',
+      'cache-control': 'no-store',
+      // Cross-origin isolation lets the WebAssembly build (skwasm) render on
+      // several threads. Without it, it falls back to a single thread.
+      'cross-origin-opener-policy': 'same-origin',
+      'cross-origin-embedder-policy': 'require-corp',
+    });
     res.end(body);
   } catch {
     res.writeHead(404).end('Not found');

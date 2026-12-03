@@ -24,7 +24,7 @@ $env:npm_config_update_notifier = "false"
 if ($Build) {
   $env:PUB_CACHE = Join-Path $root "tools\pub-cache"
   Push-Location (Join-Path $root "src")
-  try { & (Join-Path $root "tools\flutter\bin\flutter.bat") build web --release --no-web-resources-cdn --no-wasm-dry-run }
+  try { & (Join-Path $root "tools\flutter\bin\flutter.bat") build web --release --wasm --no-web-resources-cdn }
   finally { Pop-Location }
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
